@@ -18,7 +18,9 @@ export const SENIORITY_LABEL: Record<Seniority, string> = {
 
 export const isSeniority = (v: unknown): v is Seniority => typeof v === "string" && (SENIORITY_LEVELS as readonly string[]).includes(v);
 
-const INTERN_RE = /\b(intern(ship)?|co-?op|student|trainee|apprentice)\b/i;
+// Aligned with lib/about/facts.ts: only internships, co-ops and student-assistant jobs are set apart —
+// a "Student Success Manager" or "Student Affairs Director" is a real role, not an internship.
+const INTERN_RE = /\b(intern(ship)?|co-?op|student\s+(assistant|worker))\b/i;
 // Most specific first.
 const TITLE_LEVEL: [RegExp, Seniority][] = [
     [/\b(chief|c[etofi]o|vice president|vp|svp|evp|director|head of|partner)\b/i, "executive"],

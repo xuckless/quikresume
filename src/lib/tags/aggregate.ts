@@ -42,14 +42,20 @@ export function tagCarriers(data: ResumeData, selectedOnly: boolean): Array<{ ca
     return out;
 }
 
-/** Sorted by weight desc, then name. */
+/** Sorted by weight desc, then name. When carriers disagree on a tag's kind ("Go" the language on
+ *  one item, a technical skill on another), the merged entry carries the MAJORITY kind — counted
+ *  per kind — instead of whichever carrier happened to be first (order-independent). */
 export function aggregateTags(data: ResumeData, opts: { selectedOnly: boolean }): TagWeight[] {
     const map = new Map<string, TagWeight>();
+    const kindCounts = new Map<string, Map<TagKind, number>>();
     for (const { carrier, tags } of tagCarriers(data, opts.selectedOnly)) {
         const seen = new Set<string>();
         for (const tag of tags) {
             if (seen.has(tag.name)) continue;
             seen.add(tag.name);
+            const counts = kindCounts.get(tag.name) ?? new Map<TagKind, number>();
+            counts.set(tag.kind, (counts.get(tag.kind) ?? 0) + 1);
+            kindCounts.set(tag.name, counts);
             const w = map.get(tag.name);
             if (w) {
                 w.weight += 1;
@@ -58,6 +64,12 @@ export function aggregateTags(data: ResumeData, opts: { selectedOnly: boolean })
                 map.set(tag.name, { ...tag, weight: 1, items: [carrier] });
             }
         }
+    }
+    for (const w of map.values()) {
+        const counts = kindCounts.get(w.name)!;
+        let bestKind = w.kind, bestCount = -1;
+        for (const [kind, n] of counts) if (n > bestCount) { bestKind = kind; bestCount = n; }
+        w.kind = bestKind;
     }
     return [...map.values()].sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name));
 }

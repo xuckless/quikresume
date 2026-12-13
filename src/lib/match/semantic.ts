@@ -31,16 +31,19 @@ export interface Calibration {
 export const CALIBRATION = calibration as Calibration;
 
 export function dot(a: Float32Array, b: Float32Array): number {
+    // A length mismatch (model change mid-flight) must not read past the shorter vector into NaN.
+    const n = Math.min(a.length, b.length);
     let s = 0;
-    for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+    for (let i = 0; i < n; i++) s += a[i] * b[i];
     return s;
 }
 
 export const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
 
-/** Calibrated probability; `rerank` null = cosine-only fit. */
+/** Calibrated probability; `rerank` null = cosine-only fit. Non-finite inputs (zero vector, failed rerank) degrade safely. */
 export function probability(cos: number, rerank: number | null, cal: Calibration = CALIBRATION): number {
-    if (rerank === null) return sigmoid(cal.cosineOnly.a * cos + cal.cosineOnly.b);
+    if (!Number.isFinite(cos)) return 0;
+    if (rerank === null || !Number.isFinite(rerank)) return sigmoid(cal.cosineOnly.a * cos + cal.cosineOnly.b);
     return sigmoid(cal.withRerank.a * cos + cal.withRerank.c * rerank + cal.withRerank.b);
 }
 
@@ -54,8 +57,8 @@ export function cslsMatrix(cos: number[][], k = 5): number[][] {
     const R = cos.length;
     const U = R ? cos[0].length : 0;
     const topMean = (xs: number[], kk: number) => {
-        const s = [...xs].sort((a, b) => b - a).slice(0, Math.max(1, Math.min(kk, xs.length)));
-        return s.reduce((x, y) => x + y, 0) / s.length;
+        const s = [...xs].filter(Number.isFinite).sort((a, b) => b - a).slice(0, Math.max(1, Math.min(kk, xs.length)));
+        return s.length ? s.reduce((x, y) => x + y, 0) / s.length : 0;
     };
     const muR = cos.map(row => topMean(row, k));
     const muU = Array.from({ length: U }, (_, j) => topMean(cos.map(row => row[j]), Math.min(k, R)));

@@ -7,13 +7,15 @@ import { RESUME_LIST_KEYS } from "@/types/schema";
 import { itemRecency } from "@/lib/sections";
 import type { Caps, Proposal, Requirement } from "@/lib/match/types";
 import { coverageItems } from "@/lib/match/coverage";
-import { scoreJob } from "@/lib/match/score";
+import { IMPORTANCE_WEIGHT, scoreJob, TIER_WEIGHT, requirementTier } from "@/lib/match/score";
 
-const REQ_WEIGHT = { must: 3, nice: 1 } as const;
+/** The scorer's own requirement weight (importance × tier), so greedy and score rank picks alike:
+ *  a soft must-have (0.3) must not outrank a hard nice-to-have (0.4) for the last slot. */
+const weightOf = (r: Requirement) => IMPORTANCE_WEIGHT[r.importance] * TIER_WEIGHT[requirementTier(r)];
 /** Evidence at or above this counts as "covers" (proposal reasons, `covered`). */
 const COVERS = 0.5;
-/** Smallest weighted strength gain worth a slot (≈ a third of a nice requirement going 0 -> 0.85). */
-const MIN_GAIN = 0.25;
+/** Smallest weighted strength gain worth a slot (on the scorer's 0..1 weight scale). */
+const MIN_GAIN = 0.08;
 
 interface Candidate {
     key: ResumeListKey;
@@ -65,14 +67,24 @@ function libraryEvidence(requirements: Requirement[], data: ResumeData, now?: Da
  * strength), under per-section caps. The objective is monotone submodular, so greedy is within (1 − 1/e)
  * of the best selection; a weak extra carrier of an already strong requirement adds almost nothing.
  */
+/** Mirrors the scorer: binary kinds (credentials, languages) take the BEST evidence, not a noisy-OR,
+ *  and a best ≥ 0.85 already counts as fully met. Greedy must use the same marginal value or it
+ *  wastes slots on second carriers of a credential the first already proves. */
+const isBinary = (r: Requirement) => r.kind === "credential" || r.kind === "language";
+const binaryValue = (e: number) => (e >= 0.85 ? 1 : e);
+
 export function recommendSelection(requirements: Requirement[], data: ResumeData, caps: Caps, opts: { now?: Date } = {}): Recommendation {
     const reqByName = new Map(requirements.map(r => [r.name, r]));
     const miss = new Map<string, number>(requirements.map(r => [r.name, 1]));
+    const bestBinary = new Map<string, number>();
     const gainOf = (c: Candidate) => {
         let g = 0;
         for (const [name, e] of c.evidence) {
             const r = reqByName.get(name);
-            if (r) g += REQ_WEIGHT[r.importance] * (miss.get(name) ?? 0) * e;
+            if (!r) continue;
+            g += isBinary(r)
+                ? weightOf(r) * Math.max(0, binaryValue(e) - (bestBinary.get(name) ?? 0))
+                : weightOf(r) * (miss.get(name) ?? 0) * e;
         }
         return g;
     };
@@ -100,7 +112,11 @@ export function recommendSelection(requirements: Requirement[], data: ResumeData
     const take = (c: Candidate) => {
         chosen.add(c.id);
         count[c.key] = (count[c.key] ?? 0) + 1;
-        for (const [name, e] of c.evidence) if (miss.has(name)) miss.set(name, miss.get(name)! * (1 - e));
+        for (const [name, e] of c.evidence) {
+            const r = reqByName.get(name);
+            if (r && isBinary(r)) bestBinary.set(name, Math.max(bestBinary.get(name) ?? 0, binaryValue(e)));
+            else if (miss.has(name)) miss.set(name, miss.get(name)! * (1 - e));
+        }
     };
 
     // Greedy loop: best marginal gain; ties -> newer, then already selected.
@@ -118,12 +134,13 @@ export function recommendSelection(requirements: Requirement[], data: ResumeData
         take(best);
     }
 
-    // Every skills category that carries at least one requirement is included (uncapped, cheap on space).
-    for (const c of candidates) if (c.key === "skills" && !chosen.has(c.id) && c.tagNames.size > 0) take(c);
+    // Every skills category that carries at least one requirement is included (uncapped, cheap on
+    // space) — unless the user capped the section at 0, which is an explicit "none".
+    if (caps.skills !== 0) for (const c of candidates) if (c.key === "skills" && !chosen.has(c.id) && c.tagNames.size > 0) take(c);
 
-    // A resume needs an education entry: keep the most recent one if none was picked.
+    // A resume needs an education entry: keep the most recent one if none was picked (cap 0 aside).
     const education = candidates.filter(c => c.key === "education");
-    if (education.length > 0 && !education.some(c => chosen.has(c.id))) {
+    if (caps.education !== 0 && education.length > 0 && !education.some(c => chosen.has(c.id))) {
         const newest = [...education].sort((a, b) => (b.recency > a.recency ? 1 : b.recency < a.recency ? -1 : 0))[0];
         take(newest);
     }
