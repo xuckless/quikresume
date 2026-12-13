@@ -57,10 +57,23 @@ export const formBool = (fd: FormData, key: string): boolean => {
     return v === "on" || v === "true";
 };
 
-/** JSON string-array field from FormData (e.g. `hidden`); anything malformed -> []. Bounded. */
+/**
+ * JSON string-array field from FormData (`hidden` keys); anything malformed -> []. Bounded per entry
+ * AND in TOTAL: legit hidden keys are substrings of the item's text (≤ LIMITS.description overall),
+ * while 300 × 12,000-char entries would push the item doc toward Firestore's 1 MiB cap and brick
+ * further edits. The prefix that fits the total budget is kept.
+ */
 export const formStrArray = (fd: FormData, key: string): string[] => {
     try {
-        return strArray(JSON.parse(String(fd.get(key) ?? "[]"))).slice(0, LIMITS.hiddenPerItem).map(s => clampStr(s, LIMITS.description));
+        const out: string[] = [];
+        let total = 0;
+        for (const s of strArray(JSON.parse(String(fd.get(key) ?? "[]"))).slice(0, LIMITS.hiddenPerItem)) {
+            const clamped = clampStr(s, LIMITS.description);
+            if (total + clamped.length > LIMITS.description) break;
+            total += clamped.length;
+            out.push(clamped);
+        }
+        return out;
     } catch {
         return [];
     }

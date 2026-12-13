@@ -19,9 +19,11 @@ function intervals(data: ResumeData, now: Date, internships: boolean): Interval[
     for (const x of data.workExperience) {
         if (INTERN_RE.test(x.title) !== internships) continue;
         const start = monthKey(x.startDate);
-        if (start === null) continue;
+        if (start === null || start > nowKey) continue; // future-dated starts credit no experience yet
         const end = x.endDate === PRESENT ? nowKey : monthKey(x.endDate) ?? start;
-        out.push([start, Math.max(start, Math.min(end, nowKey))]);
+        const clamped = Math.min(end, nowKey);
+        if (clamped < start) continue; // end before start (typo): no phantom month
+        out.push([start, clamped]);
     }
     return out;
 }
@@ -63,6 +65,9 @@ export function educationStatusOf(data: ResumeData, now: Date = new Date()): { s
         if (e.endDate === PRESENT) { inSchool = inSchool ?? { key: Infinity, value: "" }; continue; }
         const k = monthKey(e.endDate);
         if (k === null) continue;
+        // A future end means in-school only within a plausible horizon; "2099" is a typo — ignore it
+        // entirely rather than reading it as a (future) graduation either.
+        if (k > nowKey + 12 * 10) continue;
         if (k > nowKey) { if (!inSchool || k < inSchool.key) inSchool = { key: k, value: e.endDate }; }
         else if (!latest || k > latest.key) latest = { key: k, value: e.endDate };
     }

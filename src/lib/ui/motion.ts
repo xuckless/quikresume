@@ -42,6 +42,10 @@ export const DUR = {
     score: 420,
     scoreDraw: 600,
     theme: 480,
+    /** Loops and the toast timer: durations measured in time, not motion, but tokenised like the rest. */
+    shimmer: 1800,
+    aiGlow: 8000,
+    toastCountdown: 12000,
 } as const;
 
 /** Delay between list rows / settling details (`--stagger`), and the row index it stops growing at. */

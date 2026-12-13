@@ -235,7 +235,7 @@ function ReviewStep({ result, current, onConfirm, onRestart }: ReviewStepProps) 
                 )}
 
                 {warningCount > 0 && (
-                    <details className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-13 text-warning">
+                    <details className="disclosure rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-13 text-warning">
                         <summary className="cursor-pointer font-medium">{warningCount} import {warningCount === 1 ? "note" : "notes"}</summary>
                         {warnings.map(w => (
                             <div key={w.fileName} className="mt-2">

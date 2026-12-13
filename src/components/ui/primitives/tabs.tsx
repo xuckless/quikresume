@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useRef } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import { m } from "motion/react";
 import { useMotionPresets } from "@/lib/ui/motion";
 import { cn } from "@/lib/cn";
@@ -31,6 +31,12 @@ export function Tabs<T extends string>({ items, value, onChange, className, "ari
     // The underline is one element that slides between tabs.
     const underlineId = useId();
     const motionT = useMotionPresets();
+
+    // Keep the active tab visible when the value changes by tap/keyboard elsewhere (the strip scrolls
+    // invisibly on phones: no hint that tab 9 exists while tab 1 is showing).
+    useEffect(() => {
+        listRef.current?.querySelector<HTMLButtonElement>(`[data-value="${value}"]`)?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    }, [value]);
 
     const onKeyDown = (e: React.KeyboardEvent) => {
         if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;

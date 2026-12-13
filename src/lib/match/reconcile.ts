@@ -28,6 +28,8 @@ import { cleanModelText } from "@/lib/security/prompt";
 import type { Requirement } from "@/lib/match/types";
 import type { CandidatePromptContext } from "@/lib/about/types";
 import { reconcileHints, semanticEvidence, type VecStore } from "@/lib/match/evidence";
+import { scoreJob, scoreOptionsFor } from "@/lib/match/score";
+import type { Seniority } from "@/lib/match/seniority";
 
 const MAX_TAGS = 400;
 const MAX_ITEMS = 120;
@@ -214,7 +216,7 @@ export async function enrichRequirements(
  */
 export async function runReconcileJob(
     uid: string,
-    job: { id: string; title: string; requirements: Requirement[] },
+    job: { id: string; title: string; requirements: Requirement[]; seniority?: Seniority | null },
     resume: ResumeData,
     aliases: AliasMap,
     candidate: CandidatePromptContext | null,
@@ -223,9 +225,12 @@ export async function runReconcileJob(
     const libraryHash = reconcileLibraryHash(job.requirements, resume, candidate);
     try {
         const r = await enrichRequirements(uid, job, resume, aliases, candidate, timeoutMs);
+        // Write the final score in the same patch: the tracker must not sit on the provisional number
+        // until somebody happens to open the job page (which is where saveJobScore normally fires).
+        const lastScore = scoreJob(r.requirements, resume, aliases, scoreOptionsFor({ titleSim: r.titleSim, seniority: job.seniority ?? null })).score;
         await finishJobMatch(uid, job.id, r.warning
-            ? { requirements: r.requirements, titleSim: r.titleSim, libraryHash, warning: r.warning }
-            : { requirements: r.requirements, titleSim: r.titleSim, libraryHash });
+            ? { requirements: r.requirements, titleSim: r.titleSim, libraryHash, warning: r.warning, lastScore }
+            : { requirements: r.requirements, titleSim: r.titleSim, libraryHash, lastScore });
         if (r.semanticWarning) console.warn("[reconcile] semantic:", r.semanticWarning);
     } catch (err) {
         if ((err as { code?: number })?.code === 5) return; // job deleted meanwhile

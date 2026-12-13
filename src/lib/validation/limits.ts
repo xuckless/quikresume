@@ -70,20 +70,42 @@ type Item = ResumeData[ResumeListKey][number];
 const STRING_CAP: Record<string, number> = {
     title: LIMITS.short, company: LIMITS.short, degree: LIMITS.short, institution: LIMITS.short, category: LIMITS.short,
     name: LIMITS.short, issuer: LIMITS.short, role: LIMITS.short, organization: LIMITS.short, venue: LIMITS.short,
-    link: LIMITS.short, language: LIMITS.short, startDate: 32, endDate: 32, date: 32, year: 16,
+    link: LIMITS.short, language: LIMITS.short, section: LIMITS.short, subtitle: LIMITS.short, credentialId: LIMITS.short,
+    startDate: 32, endDate: 32, date: 32, year: 16, expires: 16,
     gpa: LIMITS.field, minor: LIMITS.field, proficiency: LIMITS.field,
+    locationCity: LIMITS.field, locationProvince: LIMITS.field, locationCountry: LIMITS.field,
     stack: LIMITS.long, items: LIMITS.long, details: LIMITS.long, authors: LIMITS.long,
     description: LIMITS.description,
 };
+
+/** Tag strings are content too: an unbounded display name would sail past every cap into Firestore. */
+function clampTags(v: unknown): Item["tags"] {
+    if (!Array.isArray(v)) return [];
+    return v.slice(0, LIMITS.tagsPerItem).map(t => {
+        const o = (t && typeof t === "object" ? t : {}) as Record<string, unknown>;
+        return { name: clampStr(o.name, LIMITS.short), display: clampStr(o.display, LIMITS.short), kind: o.kind } as Item["tags"][number];
+    });
+}
 
 function clampItem(item: Item): Item {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(item)) {
         if (k === "id") out.id = typeof v === "string" ? v.slice(0, LIMITS.docId) : "";
         else if (k === "isSelected") out.isSelected = v !== false;
-        else if (k === "tags") out.tags = Array.isArray(v) ? v.slice(0, LIMITS.tagsPerItem) : [];
+        else if (k === "tags") out.tags = clampTags(v);
         else if (k === "tagsHash") out.tagsHash = typeof v === "string" ? v.slice(0, 64) : null;
-        else if (k === "hidden") out.hidden = clampList(v, LIMITS.hiddenPerItem, LIMITS.description);
+        // Total-bounded too: hidden keys are substrings of the item text, so their sum cannot
+        // legitimately exceed the description cap (per-entry caps alone allowed a 3.6M-char field).
+        else if (k === "hidden") {
+            const list: string[] = [];
+            let total = 0;
+            for (const s of clampList(v, LIMITS.hiddenPerItem, LIMITS.description)) {
+                if (total + s.length > LIMITS.description) break;
+                total += s.length;
+                list.push(s);
+            }
+            out.hidden = list;
+        }
         else if (k in STRING_CAP) out[k] = clampStr(v, STRING_CAP[k]);
         else out[k] = v;
     }
@@ -93,7 +115,7 @@ function clampItem(item: Item): Item {
 /** Every string capped, every list bounded. Shape is preserved; the layout passes through. */
 export function clampResumeData(data: ResumeData): ResumeData {
     const next = { ...data, personalInfo: clampPersonalInfo(data.personalInfo) } as ResumeData;
-    next.profileTags = Array.isArray(data.profileTags) ? data.profileTags.slice(0, LIMITS.tagsPerItem) : [];
+    next.profileTags = clampTags(data.profileTags);
     next.links = readLinks(data.links);
     for (const key of RESUME_LIST_KEYS) {
         const list = Array.isArray(data[key]) ? (data[key] as Item[]) : [];

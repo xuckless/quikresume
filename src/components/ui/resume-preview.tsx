@@ -7,7 +7,7 @@ import type { ResumeData } from "@/types/schema";
 import { pdfFileName, toTypstDoc, type TypstResumeDoc } from "@/lib/typst/doc";
 import { compilePdf, compileSvg, ensureTypst, formatTypstError, isEngineError } from "@/lib/typst/client";
 import { DEFAULT_TEMPLATE, type TemplateId } from "@/lib/typst/templates";
-import { svgLayout } from "@/lib/typst/pages";
+import { parseSvgPages } from "@/lib/typst/pages";
 import { INITIAL_PREVIEW, previewImage, previewTransition } from "@/lib/typst/preview-state";
 import { cn } from "@/lib/cn";
 import { Button, IconButton } from "@/components/ui/primitives/button";
@@ -103,9 +103,9 @@ export function ResumePreview({ resumeData, template: templateOverride, compact 
 
     return (
         <div className={cn("flex flex-col", compact ? "h-full" : "gap-4")}>
-            <div className={cn("flex items-center gap-2", compact ? "h-12 shrink-0 border-b border-border px-3" : "flex-wrap")}>
+            <div className={cn("flex items-center gap-2", compact ? "min-h-12 shrink-0 flex-wrap border-b border-border px-3 py-1.5" : "flex-wrap")}>
                 {compact && <span className="text-13 font-medium">Preview</span>}
-                <span className={cn("text-xs", failed ? "text-danger" : "text-fg-subtle", status !== "ready" && !failed && "animate-pulse")}>{statusLabel[status]}</span>
+                <span className={cn("text-xs", failed ? "text-danger" : "text-fg-subtle")}>{statusLabel[status]}</span>
                 {pageCount > 0 && <Badge tone={pageCount > 1 ? "warning" : "neutral"}>{pageCount} {pageCount === 1 ? "page" : "pages"}</Badge>}
                 <div className="ml-auto flex items-center gap-1">
                     {onThemeChange && (
@@ -167,25 +167,23 @@ export function ResumePreview({ resumeData, template: templateOverride, compact 
  * to the single tall SVG when the page boxes can't be read.
  */
 function PageSheets({ svg, pageCount, dimmed }: { svg: string; pageCount: number; dimmed: boolean }) {
-    const layout = svgLayout(svg, pageCount);
+    const parsed = parseSvgPages(svg, pageCount);
     const sheet = "border border-border bg-paper shadow-sm [&_svg]:block [&_svg]:h-auto [&_svg]:w-full";
-    if (!layout || layout.pages.length <= 1) {
+    if (!parsed || parsed.layout.pages.length <= 1 || parsed.sheets.length === 0) {
         return <div className={cn(sheet, "transition-opacity", dimmed ? "opacity-60" : "opacity-100")} dangerouslySetInnerHTML={{ __html: svg }} />;
     }
+    // One sliced SVG per page (lib/typst/pages.ts): each sheet mounts only its own page's group.
     return (
         <div className={cn("space-y-4 transition-opacity", dimmed ? "opacity-60" : "opacity-100")}>
-            {layout.pages.map((p, i) => (
+            {parsed.layout.pages.map((p, i) => (
                 <div key={i} className="relative">
-                    <div className={cn(sheet, "relative overflow-hidden")} style={{ aspectRatio: `${p.width} / ${p.height}` }}>
-                        <div
-                            aria-hidden={i > 0 || undefined}
-                            className="absolute inset-x-0 top-0"
-                            // Shift by the page's top as a share of the whole document height (translateY % is of the element itself).
-                            style={{ transform: `translateY(-${(p.y / layout.height) * 100}%)` }}
-                            dangerouslySetInnerHTML={{ __html: svg }}
-                        />
-                    </div>
-                    <span className="absolute -bottom-3.5 right-0 font-mono text-[11px] tabular-nums text-fg-subtle">{i + 1} / {layout.pages.length}</span>
+                    <div
+                        className={cn(sheet, "relative overflow-hidden")}
+                        style={{ aspectRatio: `${p.width} / ${p.height}` }}
+                        aria-hidden={i > 0 || undefined}
+                        dangerouslySetInnerHTML={{ __html: parsed.sheets[i] }}
+                    />
+                    <span className="absolute -bottom-3.5 right-0 font-mono text-[11px] tabular-nums text-fg-subtle">{i + 1} / {parsed.layout.pages.length}</span>
                 </div>
             ))}
         </div>

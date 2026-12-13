@@ -46,8 +46,10 @@ export interface AutofillCounts {
     unmapped: string[];
 }
 export type AutofillReport = AutofillCounts & (
-    /** `startedAt` (ms): a run nobody reports on is closed after AUTOFILL_TIMEOUT_MS (lib/tab-state.ts). */
-    | { phase: "running"; startedAt: number }
+    /** `startedAt` (ms): a run nobody reports on is closed after AUTOFILL_TIMEOUT_MS of silence
+     *  (`updatedAt`, bumped by every frame report — lib/tab-state.ts). `runId` ties frame reports
+     *  to this run: a late report from an earlier run is dropped, never merged into a newer one. */
+    | { phase: "running"; runId: string; startedAt: number; updatedAt: number }
     | { phase: "complete" }
     | { phase: "failed"; error: string }
 );
@@ -139,7 +141,8 @@ export type BgRequest =
     | { type: "autofill"; tabId: number }
     | { type: "autofill-data"; needPdf: boolean }
     | { type: "autofill-answers"; questions: { id: string; label: string; options?: string[]; maxLength?: number }[] }
-    | { type: "autofill-report"; filled: number; drafted: number; attached: string | null; unmapped: string[]; host: string };
+    /** A frame's cumulative counts for this run; `final` marks its last report (interim reports keep the run open). */
+    | { type: "autofill-report"; runId: string; final: boolean; filled: number; drafted: number; attached: string | null; unmapped: string[]; host: string };
 
 export interface AccountStatus {
     paired: boolean;

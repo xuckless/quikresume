@@ -102,7 +102,8 @@ const DISPLAY_NAMES: Record<string, string> = {
  * ("bachelor's degree" <- "bachelor of science", "b.eng"...).
  */
 const BUILTIN_SATISFIERS: Array<[requirement: string, pattern: RegExp]> = [
-    ["bachelor's degree", /^(bachelor(?:'s)? (?:of|in) |b\.?(?:sc|s|a|eng|e|tech|comp|cs|ba)\b|bachelor's degree in |master|doctor|phd|juris doctor)/],
+    // No bare "master"/"doctor": "master electrician" is a trade licence, not a master's degree.
+    ["bachelor's degree", /^(bachelor(?:'s)? (?:of|in) |b\.?(?:sc|s|a|eng|e|tech|comp|cs|ba)\b|bachelor's degree in |master(?:'s)? (?:of|in) |doctorate|doctor of |phd|juris doctor)/],
     ["master's degree", /^(master(?:'s)? (?:of|in) |m\.?(?:sc|s|a|eng|e|tech|ba|phil)\b|master's degree in |doctorate|doctor of |phd|juris doctor)/],
     ["doctorate", /^(doctor of |phd\b|ph\.d|juris doctor)/],
     ["university degree", /^(bachelor|master|doctor|phd|associate|juris doctor|b\.?(?:sc|s|a|eng|e|tech)\b|m\.?(?:sc|s|a|eng|e|tech|ba)\b)/],

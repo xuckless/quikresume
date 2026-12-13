@@ -70,6 +70,9 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+    // Explicit (not just Next's implicit defaults) so the phone layout viewport is a deliberate contract.
+    width: "device-width",
+    initialScale: 1,
     themeColor: [
         { media: "(prefers-color-scheme: light)", color: "#fafafa" },
         { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },

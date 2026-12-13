@@ -21,17 +21,28 @@ export function renderedText(doc: TypstResumeDoc): string {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/**
+ * Whole-word search bound once per document: the text is lowercased once and each needle compiles
+ * once, instead of per call (scoreJob asks per requirement on every toggle).
+ * Left boundary only when the term starts alphanumeric (so ".NET" still matches inside "ASP.NET");
+ * right boundary is always "not alphanumeric", so "C++" does not match "C++17" and "Go" ≠ "Golang".
+ */
+export function literalMatcher(text: string): (forms: string[]) => boolean {
+    const lower = text.toLowerCase();
+    return forms => {
+        for (const f of forms) {
+            const needle = f.trim().toLowerCase();
+            if (!needle) continue;
+            const startGuard = /^[a-z0-9]/.test(needle) ? "(?<![a-z0-9])" : "";
+            if (new RegExp(`${startGuard}${escapeRe(needle)}(?![a-z0-9])`).test(lower)) return true;
+        }
+        return false;
+    };
+}
+
 /** Case-insensitive whole-word search; tolerant of terms like "C++", ".NET", "CI/CD". */
 export function literalHit(text: string, forms: string[]): boolean {
-    const lower = text.toLowerCase();
-    for (const f of forms) {
-        const needle = f.trim().toLowerCase();
-        if (!needle) continue;
-        const startWord = /^[a-z0-9]/.test(needle) ? "(?<![a-z0-9])" : "";
-        const endWord = /[a-z0-9]$/.test(needle) ? "(?![a-z0-9])" : "";
-        if (new RegExp(`${startWord}${escapeRe(needle)}${endWord}`, "i").test(lower)) return true;
-    }
-    return false;
+    return literalMatcher(text)(forms);
 }
 
 /**
@@ -40,7 +51,8 @@ export function literalHit(text: string, forms: string[]): boolean {
  */
 const QUALIFIER_WORDS = new Set([
     "design", "development", "developing", "engineering", "management", "experience", "skills", "skill",
-    "practices", "practice", "principles", "knowledge", "proficiency", "expertise", "and", "or", "of", "the", "with", "in", "for",
+    // "principle" too: wordsOf stems plurals before filtering, so "principles" arrives singular.
+    "practices", "practice", "principles", "principle", "knowledge", "proficiency", "expertise", "and", "or", "of", "the", "with", "in", "for",
 ]);
 
 /** Too broad to stand alone once the qualifier is gone ("Software Engineering" -> "software"). */

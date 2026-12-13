@@ -20,7 +20,8 @@ function sortKey(key: ResumeListKey, item: AnyItem): [number, number | null, num
     const x = item as unknown as Record<string, string>;
     if (RANGE.has(key)) {
         const start = monthKey(x.startDate);
-        if (x.endDate === PRESENT) return [1, start ?? Number.MAX_SAFE_INTEGER, start ?? 0];
+        // Undated-but-current sorts last among current roles (null primary), never above dated ones.
+        if (x.endDate === PRESENT) return [1, start, start ?? 0];
         // A lone start date (e.g. a single-date project) counts as the end.
         return [0, monthKey(x.endDate) ?? start, start ?? 0];
     }
@@ -52,7 +53,9 @@ export function orderedItems<T extends AnyItem>(key: ResumeListKey, items: reado
     const out: T[] = [];
     for (const id of manual) { const it = byId.get(id); if (it) { out.push(it); byId.delete(id); } }
     for (const it of sortByDate(key, [...byId.values()])) {
-        if (UNDATED.has(key)) { out.push(it); continue; }
+        // Undated sections keep load order at the end; so do undated items in dated sections —
+        // otherwise compareByDate's 0 against everything splices them in at the very top.
+        if (UNDATED.has(key) || sortKey(key, it)[1] === null) { out.push(it); continue; }
         // Right after the last item that is newer, so a hand-placed older item above doesn't pull it up.
         let after = -1;
         out.forEach((existing, i) => { if (compareByDate(key, existing, it) < 0) after = i; });

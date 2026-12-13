@@ -69,7 +69,19 @@ export function mergeAnalysis(c: CaptureResult, ai: ImportEnvelope): { data: Imp
         const mine = c.data[key] ?? [];
         const theirs = ai[key] ?? [];
         if (theirs.length === 0 || (mine.length > 0 && !unread.has(key))) continue;
-        (data as Record<SectionKey, unknown[]>)[key] = theirs;
+        if (key === "custom" && mine.length > 0) {
+            // "custom" flattens MANY cards (Organizations, Courses, …) into one array and `unread`
+            // fires when ANY of them failed: replacing would discard the cards parsed confidently.
+            // Union instead, deduped by heading+title.
+            const ident = (x: unknown) => {
+                const o = x as { section?: string; title?: string };
+                return `${(o.section ?? "").trim().toLowerCase()}|${(o.title ?? "").trim().toLowerCase()}`;
+            };
+            const seen = new Set(mine.map(ident));
+            (data as Record<SectionKey, unknown[]>)[key] = [...mine, ...theirs.filter(x => !seen.has(ident(x)))];
+        } else {
+            (data as Record<SectionKey, unknown[]>)[key] = theirs;
+        }
         used.push(LABELS[key]);
     }
 

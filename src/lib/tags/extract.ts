@@ -19,11 +19,13 @@ export class TagError extends Error {
 }
 
 export interface ExtractResult {
-    /** Tags per input id. Ids the model omitted are present with `[]`. */
+    /** Tags per input id. Ids the model omitted are ABSENT (never fabricated as `[]`): presence is
+     *  what callers read as "freshly tagged", and a fabricated empty entry would clear the item's
+     *  tags and mark contentHash fresh, so it would never be re-tagged. */
     tagsById: Record<string, Tag[]>;
     /** New alias -> canonical pairs worth remembering for this user. */
     aliases: AliasMap;
-    /** Ids that were not processed (budget exhausted or their chunk failed). */
+    /** Ids that were not processed (budget exhausted, their chunk failed, or the model omitted them). */
     skipped: string[];
 }
 
@@ -32,7 +34,7 @@ const CONCURRENCY = 3;
 const DEFAULT_BUDGET_MS = 60_000;
 const CHUNK_TIMEOUT_MS = 45_000;
 
-interface ChunkOutcome { tagsById: Record<string, Tag[]>; aliases: AliasMap }
+interface ChunkOutcome { tagsById: Record<string, Tag[]>; aliases: AliasMap; omitted: string[] }
 
 async function runChunk(chunk: TagInput[], userAliases: AliasMap, timeoutMs: number, context: string): Promise<ChunkOutcome> {
     const result = await chatCompletion(
@@ -65,13 +67,14 @@ async function runChunk(chunk: TagInput[], userAliases: AliasMap, timeoutMs: num
             tagsById[o.id] = tags;
         }
     }
+    const omitted: string[] = [];
     for (const c of chunk) {
         if (!(c.id in tagsById)) {
             console.warn("[tags] model omitted id", c.id);
-            tagsById[c.id] = [];
+            omitted.push(c.id);
         }
     }
-    return { tagsById, aliases: acceptModelAliases(json.aliases, names, userAliases) };
+    return { tagsById, aliases: acceptModelAliases(json.aliases, names, userAliases), omitted };
 }
 
 export async function extractTags(
@@ -103,6 +106,7 @@ export async function extractTags(
                 const out = await runChunk(chunk, userAliases, Math.min(CHUNK_TIMEOUT_MS, remaining), context);
                 Object.assign(tagsById, out.tagsById);
                 Object.assign(aliases, out.aliases);
+                skipped.push(...out.omitted);
             } catch (err) {
                 const msg = err instanceof GlmError || err instanceof TagError ? err.message : "Skill analysis failed.";
                 console.error("[tags] chunk failed:", err);

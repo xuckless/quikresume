@@ -36,12 +36,19 @@ function nextValue(target: ReviewTarget, source: AnyItem | PersonalInfo, s: Revi
     if (!spec || !suggestionApplies(target, source, s)) return null;
     if (!spec.bullets) return { value: s.proposed.trim() };
     const key = bulletKey(s.current);
-    const bullets = toBullets(read(source, s.field)).map(b => (bulletKey(b) === key ? s.proposed.trim() : b));
+    // First occurrence only: identical duplicate bullets are separate lines, and accepting a
+    // suggestion on one must not silently reword every copy (the others may be intentionally varied).
+    let done = false;
+    const bullets = toBullets(read(source, s.field)).map(b => {
+        if (!done && bulletKey(b) === key) { done = true; return s.proposed.trim(); }
+        return b;
+    });
     const hidden = (source as { hidden?: string[] }).hidden;
-    return {
-        value: bullets.join("\n"),
-        hidden: hidden?.includes(key) ? hidden.map(h => (h === key ? bulletKey(s.proposed) : h)) : undefined,
-    };
+    if (!hidden?.includes(key)) return { value: bullets.join("\n") };
+    const remapped = hidden.map(h => (h === key ? bulletKey(s.proposed) : h));
+    // A still-duplicate copy of the old line keeps its hidden key, so it stays switched off.
+    if (bullets.some(b => bulletKey(b) === key)) remapped.push(key);
+    return { value: bullets.join("\n"), hidden: [...new Set(remapped)] };
 }
 
 export function applySuggestionFormData(key: ResumeListKey, item: AnyItem, s: ReviewSuggestion): FormData | null {

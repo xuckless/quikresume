@@ -30,13 +30,20 @@ describe("settleInterrupted", () => {
     });
 
     it("closes a silent Auto Fill after the timeout: no form, or complete when something was filled", () => {
-        const running = (filled: number) => withState({ autofill: { phase: "running", startedAt: 1000, ...counts, filled } });
+        const running = (filled: number, updatedAt = 1000) =>
+            withState({ autofill: { phase: "running", runId: "7:1000", startedAt: 1000, updatedAt, ...counts, filled } });
         const fresh = running(0);
         expect(settleInterrupted(fresh, 1000 + AUTOFILL_TIMEOUT_MS, none)).toBe(fresh);
         expect(settleInterrupted(running(0), 1001 + AUTOFILL_TIMEOUT_MS, none).autofill).toMatchObject({ phase: "failed", error: "No application form found on this page." });
         const done = settleInterrupted(running(3), 1001 + AUTOFILL_TIMEOUT_MS, none).autofill;
         expect(done).toMatchObject({ phase: "complete", filled: 3 });
         expect(done).not.toHaveProperty("startedAt");
+        expect(done).not.toHaveProperty("runId");
+        // Silence, not age: a late interim report (updatedAt) keeps a long run alive past startedAt+timeout.
+        const progressing = running(2, 1000 + AUTOFILL_TIMEOUT_MS);
+        expect(settleInterrupted(progressing, 1000 + AUTOFILL_TIMEOUT_MS + 1000, none)).toBe(progressing);
+        expect(settleInterrupted(progressing, 1000 + 2 * AUTOFILL_TIMEOUT_MS + 1, none).autofill)
+            .toMatchObject({ phase: "complete", filled: 2 });
     });
 });
 

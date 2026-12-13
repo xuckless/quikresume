@@ -9,7 +9,7 @@
 // (the free tier without a payment method allows 3 requests / 10K tokens per minute).
 
 import "server-only";
-import { aiContext, recordAiUsage } from "@/lib/security/ai-budget";
+import { AiBudgetError, aiContext, recordAiUsage, releaseAiReservation, reserveAiCall, type AiContext } from "@/lib/security/ai-budget";
 
 const BASE = "https://api.voyageai.com/v1";
 export const EMBED_MODEL = process.env.VOYAGE_EMBED_MODEL || "voyage-4-lite";
@@ -31,7 +31,11 @@ export class VoyageError extends Error {
 
 export const isVoyageConfigured = () => Boolean(process.env.VOYAGE_API_KEY);
 
-const estimateTokens = (s: string) => Math.ceil(s.length / 3.5);
+/** CJK scripts run ~1 token per character, Latin ~1 per 3.5 chars; a flat chars/3.5 undercounts CJK ~3.5x. */
+const estimateTokens = (s: string) => {
+    const cjk = (s.match(/[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) ?? []).length;
+    return Math.ceil((s.length - cjk) / 3.5 + cjk * 1.2);
+};
 
 async function post<T>(path: string, body: unknown, opts: { maxWaitMs?: number; timeoutMs?: number } = {}): Promise<T> {
     const key = process.env.VOYAGE_API_KEY;
@@ -62,6 +66,28 @@ async function record(tokens: number, model: string) {
     if (ctx) await recordAiUsage(ctx, tokens, model);
 }
 
+/**
+ * Budget gate BEFORE spending (previously embeddings/rerank recorded after the fact with no assert:
+ * a user at 1.99M tokens could embed the whole library past the GLM judge's assert). Reserves the
+ * estimated tokens; the record() after a successful post settles it, releaseVoyage drops it on failure.
+ * A spent budget surfaces as VoyageError(429) so existing degrade paths (warnings, tag-only) apply.
+ */
+async function reserveVoyage(estTokens: number): Promise<AiContext | undefined> {
+    const ctx = aiContext();
+    if (!ctx) return undefined;
+    try {
+        await reserveAiCall(ctx, Math.max(100, estTokens));
+    } catch (err) {
+        if (err instanceof AiBudgetError) throw new VoyageError(err.message, 429);
+        throw err;
+    }
+    return ctx;
+}
+
+function releaseVoyage(ctx: AiContext | undefined) {
+    if (ctx) releaseAiReservation(ctx);
+}
+
 /** Unit-length Float32 vectors, one per input, in order. */
 export async function embed(texts: string[], inputType: "query" | "document", opts: { maxWaitMs?: number } = {}): Promise<Float32Array[]> {
     const out: Float32Array[] = [];
@@ -77,13 +103,25 @@ export async function embed(texts: string[], inputType: "query" | "document", op
             tokens += est;
             i++;
         }
-        const json = await post<{ data: { embedding: number[]; index: number }[]; usage?: { total_tokens?: number } }>(
-            "/embeddings",
-            { input: batch, model: EMBED_MODEL, input_type: inputType, output_dimension: EMBED_DIMS },
-            { maxWaitMs: opts.maxWaitMs },
-        );
+        const reserved = await reserveVoyage(tokens);
+        let json: { data: { embedding: number[]; index: number }[]; usage?: { total_tokens?: number } };
+        try {
+            json = await post("/embeddings",
+                { input: batch, model: EMBED_MODEL, input_type: inputType, output_dimension: EMBED_DIMS },
+                { maxWaitMs: opts.maxWaitMs });
+        } catch (err) {
+            releaseVoyage(reserved);
+            throw err;
+        }
         await record(json.usage?.total_tokens ?? tokens, EMBED_MODEL);
+        // Validate the shape before caching anything: a short/shifted response would otherwise cache
+        // vectors against the WRONG texts under the right content hash, and a wrong-dimension reply
+        // (model ignoring output_dimension) would store vectors decodeVec then rejects forever,
+        // re-billing the whole library on every reconcile.
         const rows = [...json.data].sort((a, b) => a.index - b.index);
+        const shapeOk = rows.length === batch.length
+            && rows.every((r, idx) => r.index === idx && Array.isArray(r.embedding) && r.embedding.length === EMBED_DIMS);
+        if (!shapeOk) throw new VoyageError(`Voyage embeddings returned an unexpected shape (${rows.length} rows for ${batch.length} inputs).`, 502);
         for (const r of rows) out.push(normalize(Float32Array.from(r.embedding)));
     }
     return out;
@@ -92,14 +130,24 @@ export async function embed(texts: string[], inputType: "query" | "document", op
 /** Relevance score per document (same order as `documents`), 0..1. */
 export async function rerank(query: string, documents: string[], opts: { maxWaitMs?: number } = {}): Promise<number[]> {
     if (documents.length === 0) return [];
-    const json = await post<{ data: { index: number; relevance_score: number }[]; usage?: { total_tokens?: number } }>(
-        "/rerank",
-        { query: query.slice(0, 1000), documents: documents.map(d => d.slice(0, 2000)), model: RERANK_MODEL, truncation: true },
-        { maxWaitMs: opts.maxWaitMs },
-    );
-    await record(json.usage?.total_tokens ?? estimateTokens(query + documents.join(" ")), RERANK_MODEL);
+    const estTokens = estimateTokens(query + documents.join(" "));
+    const reserved = await reserveVoyage(estTokens);
+    let json: { data: { index: number; relevance_score: number }[]; usage?: { total_tokens?: number } };
+    try {
+        json = await post("/rerank",
+            { query: query.slice(0, 1000), documents: documents.map(d => d.slice(0, 2000)), model: RERANK_MODEL, truncation: true },
+            { maxWaitMs: opts.maxWaitMs });
+    } catch (err) {
+        releaseVoyage(reserved);
+        throw err;
+    }
+    await record(json.usage?.total_tokens ?? estTokens, RERANK_MODEL);
     const scores = new Array<number>(documents.length).fill(0);
-    for (const r of json.data) scores[r.index] = r.relevance_score;
+    for (const r of json.data) {
+        if (Number.isInteger(r.index) && r.index >= 0 && r.index < documents.length && Number.isFinite(r.relevance_score)) {
+            scores[r.index] = Math.max(0, Math.min(1, r.relevance_score));
+        }
+    }
     return scores;
 }
 

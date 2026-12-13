@@ -27,7 +27,10 @@ export function canonicalJobUrl(raw: string): string | null {
         const key = k.toLowerCase();
         return !key.startsWith("utm_") && !TRACKING.has(key);
     });
-    kept.sort(([a], [b]) => a.localeCompare(b));
+    // Codepoint order, not localeCompare: the key must be identical on every machine and locale,
+    // and duplicate keys (e.g. two `id` params) must order by value too, or the same posting
+    // reordered by the board would hash to a different key.
+    kept.sort(([ka, va], [kb, vb]) => (ka < kb ? -1 : ka > kb ? 1 : va < vb ? -1 : va > vb ? 1 : 0));
     u.search = new URLSearchParams(kept).toString();
     let out = `https://${u.host}${u.pathname.replace(/\/+$/, "")}${u.search}`;
     if (out.endsWith("?")) out = out.slice(0, -1);

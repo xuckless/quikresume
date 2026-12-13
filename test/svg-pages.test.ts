@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { svgLayout } from "@/lib/typst/pages";
+import { parseSvgPages, svgLayout } from "@/lib/typst/pages";
 
 // Two pages the way typst.ts stacks them; `xlink:href` without an xmlns:xlink declaration (and a bare `&`) make
 // it invalid XML, which the strict "image/svg+xml" parser rejects.
@@ -15,5 +15,15 @@ describe("svgLayout", () => {
         const layout = svgLayout(SVG, 1);
         expect(layout?.width).toBe(595);
         expect(layout?.pages).toEqual([{ y: 0, height: 842, width: 595 }, { y: 842, height: 842, width: 595 }]);
+    });
+
+    it("slices one single-page SVG per sheet instead of duplicating the whole document", () => {
+        const parsed = parseSvgPages(SVG, 1);
+        expect(parsed?.sheets).toHaveLength(2);
+        const count = (s: string) => (s.match(/typst-page/g) ?? []).length;
+        expect(count(parsed!.sheets[0])).toBe(1);
+        expect(count(parsed!.sheets[1])).toBe(1);
+        expect(parsed!.sheets[0]).toContain("&amp;") ;
+        expect(parsed!.sheets[1]).toContain('viewBox="0 842 595 842"');
     });
 });

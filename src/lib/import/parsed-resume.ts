@@ -25,15 +25,10 @@ export class ImportParseError extends Error {
 
 // ---------- JSON extraction ----------
 
-/** Finds the first balanced {...} object in free text (fences/thinking stripped). */
-export function extractJson(text: string): unknown {
-    let t = text.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/```(?:json)?/gi, "").trim();
-    const start = t.indexOf("{");
-    if (start < 0) throw new ImportParseError("The model reply contained no JSON object.", text);
-    t = t.slice(start);
-
-    let depth = 0, inStr = false, esc = false, end = -1;
-    for (let i = 0; i < t.length; i++) {
+/** End index (exclusive) of the balanced {...} starting at `start`, string-aware; -1 when unbalanced. */
+function balancedEnd(t: string, start: number): number {
+    let depth = 0, inStr = false, esc = false;
+    for (let i = start; i < t.length; i++) {
         const c = t[i];
         if (inStr) {
             if (esc) esc = false;
@@ -43,18 +38,61 @@ export function extractJson(text: string): unknown {
         }
         if (c === "\"") inStr = true;
         else if (c === "{") depth++;
-        else if (c === "}") { depth--; if (depth === 0) { end = i; break; } }
+        else if (c === "}") { depth--; if (depth === 0) return i + 1; }
     }
-    const candidate = end >= 0 ? t.slice(0, end + 1) : t;
-    try {
-        return JSON.parse(candidate);
-    } catch {
-        try {
-            return JSON.parse(candidate.replace(/,\s*([}\]])/g, "$1"));
-        } catch {
-            throw new ImportParseError("The model reply was not valid JSON.", text);
+    return -1;
+}
+
+/** Removes commas that directly precede } or ] OUTSIDE strings (the regex version corrupted string
+ *  contents like "x,]" whenever the strict parse failed for any reason). */
+function dropTrailingCommas(s: string): string {
+    let out = "", inStr = false, esc = false;
+    for (let i = 0; i < s.length; i++) {
+        const c = s[i];
+        if (inStr) {
+            out += c;
+            if (esc) esc = false;
+            else if (c === "\\") esc = true;
+            else if (c === "\"") inStr = false;
+            continue;
         }
+        if (c === "\"") { inStr = true; out += c; continue; }
+        if (c === ",") {
+            let j = i + 1;
+            while (j < s.length && /\s/.test(s[j])) j++;
+            if (s[j] === "}" || s[j] === "]") continue;
+        }
+        out += c;
     }
+    return out;
+}
+
+/**
+ * Finds the first parseable balanced {...} object in free text. Thinking tags and fence LINES are
+ * stripped (never inline ``` — that corrupts JSON string values containing backticks). Every "{"
+ * is tried as a candidate start, so a preamble brace ("Here is your {result}: …") cannot shadow
+ * the real object, and an unbalanced first candidate falls through to the next.
+ */
+export function extractJson(text: string): unknown {
+    const t = text
+        .replace(/<think>[\s\S]*?<\/think>/gi, "")
+        .replace(/^[ \t]*```(?:json)?[ \t]*\r?$/gim, "");
+    if (!t.includes("{")) throw new ImportParseError("The model reply contained no JSON object.", text);
+    for (let start = t.indexOf("{"); start >= 0; start = t.indexOf("{", start + 1)) {
+        const end = balancedEnd(t, start);
+        const candidate = end >= 0 ? t.slice(start, end) : t.slice(start);
+        try {
+            return JSON.parse(candidate);
+        } catch {
+            try {
+                return JSON.parse(dropTrailingCommas(candidate));
+            } catch {
+                // Not this brace — try the next candidate.
+            }
+        }
+        if (end < 0) break; // nothing balanced remains to try
+    }
+    throw new ImportParseError("The model reply was not valid JSON.", text);
 }
 
 // ---------- Lenient field schemas ----------

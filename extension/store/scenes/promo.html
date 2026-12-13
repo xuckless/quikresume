@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- Store promo tiles: promo.html?t=small (440x280) | marquee (1400x560). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>quikResume promo</title>
+<style>
+@font-face { font-family: Inter; src: url(/fonts/Inter-Medium.ttf); font-weight: 500; }
+@font-face { font-family: Inter; src: url(/fonts/Inter-SemiBold.ttf); font-weight: 600; }
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow: hidden; }
+body { background: #003200; color: #fff; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; position: relative; }
+body::before { content: ""; position: absolute; inset: 0; background: radial-gradient(700px 420px at 90% -10%, rgba(95,211,138,.25), transparent 70%); }
+.mark { display: inline-flex; align-items: flex-end; font-weight: 600; letter-spacing: -0.03em; }
+.mark svg { width: 1em; height: 1em; margin-bottom: -0.13em; color: #5fd38a; }
+.mark .r { color: #5fd38a; }
+.small { width: 440px; height: 280px; padding: 40px; display: flex; flex-direction: column; justify-content: center; gap: 18px; position: relative; }
+.small .mark { font-size: 46px; }
+.small p { margin: 0; font-size: 21px; line-height: 1.3; font-weight: 500; color: #e3f3e8; }
+.marquee { width: 1400px; height: 560px; position: relative; display: flex; align-items: center; padding: 0 80px; }
+.marquee .text { width: 560px; display: flex; flex-direction: column; gap: 22px; }
+.marquee .mark { font-size: 40px; }
+.marquee h1 { margin: 0; font-size: 48px; line-height: 1.08; letter-spacing: -0.03em; font-weight: 600; }
+.marquee p { margin: 0; font-size: 20px; line-height: 1.45; color: #cfe8d6; }
+.marquee .panel { position: absolute; right: 90px; top: 50px; width: 380px; height: 560px; border-radius: 10px 10px 0 0; overflow: hidden; background: #fff;
+  box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+.marquee iframe { width: 380px; height: 600px; border: 0; }
+.marquee .chips { display: flex; gap: 10px; flex-wrap: wrap; }
+.marquee .chips span { border: 1px solid rgba(207,232,214,.35); border-radius: 999px; padding: 6px 14px; font-size: 15px; color: #e3f3e8; }
+</style>
+<script src="data.js"></script>
+</head>
+<body>
+<script>
+const MARK = '<span class="mark"><svg viewBox="0 0 32 32"><circle cx="12.5" cy="12.5" r="7.25" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M18.5 4.5h3.75V18H26l-7.5 12 1.4-8h-3.3l1.9-4z" fill="currentColor"/></svg>uik<span class="r">R</span>esume</span>';
+const t = new URLSearchParams(location.search).get("t") ?? "small";
+document.body.innerHTML += t === "small"
+  ? `<div class="small">${MARK}<p>See your résumé match on any job, tailor it, and auto fill the application.</p></div>`
+  : `<div class="marquee"><div class="text">${MARK}<h1>Every application, matched and tailored.</h1><p>Save jobs from any board, see how your résumé scores, tailor it to one page and fill the form. You review, you submit.</p><div class="chips"><span>Job match</span><span>Quick tailor</span><span>Auto Fill</span><span>Job tracker</span></div></div><div class="panel"><iframe src="/panel.html?s=match" title="side panel"></iframe></div></div>`;
+</script>
+</body>
+</html>

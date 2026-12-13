@@ -235,13 +235,14 @@ export async function markJobMatchRunning(uid: string, id: string, runningForMs:
 export async function finishJobMatch(
     uid: string,
     id: string,
-    result: { requirements?: Requirement[]; titleSim?: Record<string, number>; libraryHash: string | null; warning?: string },
+    result: { requirements?: Requirement[]; titleSim?: Record<string, number>; libraryHash: string | null; warning?: string; lastScore?: number },
 ): Promise<void> {
     const ok = !result.warning;
     const match = matchDoc({ status: ok ? "done" : "failed", checkedAt: Timestamp.now(), libraryHash: ok ? result.libraryHash : null, warning: result.warning });
     const extra = result.titleSim ? { titleSim: result.titleSim } : {};
-    if (result.requirements) await patchJob(uid, id, { requirements: result.requirements, match, ...extra });
-    else await jobDoc(uid, id).update({ match, ...extra });
+    const score = typeof result.lastScore === "number" ? { lastScore: result.lastScore } : {};
+    if (result.requirements) await patchJob(uid, id, { requirements: result.requirements, match, ...extra, ...score });
+    else await jobDoc(uid, id).update({ match, ...extra, ...score });
 }
 
 /**

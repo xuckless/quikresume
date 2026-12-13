@@ -25,10 +25,19 @@ export function registrableDomain(host: string): string | null {
     if (!DOMAIN_RE.test(h)) return null;
     const parts = h.split(".");
     const n = parts.length >= 3 && parts[parts.length - 1].length === 2 && SLD.has(parts[parts.length - 2]) ? 3 : 2;
+    // A bare public suffix ("co.uk") is not a company.
+    if (parts.length <= n && parts.length === 2 && SLD.has(parts[0]) && parts[1].length === 2) return null;
     return parts.slice(-n).join(".");
 }
 
 export const isJobBoard = (domain: string) => BOARDS.some(b => domain === b || domain.endsWith(`.${b}`));
+
+/** Free-hosting registrable suffixes: "acme.vercel.app" reduces to "vercel.app", which is nobody's logo. */
+const PLATFORM_SUFFIXES = new Set([
+    "vercel.app", "netlify.app", "pages.dev", "web.app", "firebaseapp.com", "github.io", "gitlab.io",
+    "herokuapp.com", "azurewebsites.net", "appspot.com", "blogspot.com", "wordpress.com", "wixsite.com",
+    "supabase.co", "fly.dev", "render.com", "railway.app", "deno.dev", "replit.dev", "glitch.me",
+]);
 
 /** A model- or user-supplied domain, cleaned ("https://www.acme.com/about" -> "acme.com"); null when unusable. */
 export function cleanCompanyDomain(raw: unknown): string | null {
@@ -36,7 +45,7 @@ export function cleanCompanyDomain(raw: unknown): string | null {
     let host = raw.trim();
     try { host = new URL(/^[a-z]+:\/\//i.test(host) ? host : `https://${host}`).hostname; } catch { return null; }
     const d = registrableDomain(host);
-    return d && !isJobBoard(d) ? d : null;
+    return d && !isJobBoard(d) && !PLATFORM_SUFFIXES.has(d) ? d : null;
 }
 
 export function companyDomainOf(job: { companyDomain?: string | null; url?: string | null }): string | null {

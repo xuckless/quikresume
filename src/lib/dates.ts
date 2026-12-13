@@ -9,7 +9,10 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export const PRESENT = "Present";
 
-/** Accepts "YYYY-MM-DD", "YYYY-MM", or an ISO timestamp (first 10 chars used). */
+const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/** Accepts "YYYY-MM-DD", "YYYY-MM", or an ISO timestamp (first 10 chars used). The day must exist in its month. */
 export function parseDateParts(s: string | null | undefined): DateParts | null {
     if (!s) return null;
     const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(s.trim());
@@ -17,7 +20,9 @@ export function parseDateParts(s: string | null | undefined): DateParts | null {
     const y = Number(m[1]);
     const mo = Number(m[2]);
     const d = m[3] ? Number(m[3]) : 1;
-    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    if (mo < 1 || mo > 12 || d < 1) return null;
+    const maxDay = mo === 2 && isLeap(y) ? 29 : DAYS_IN_MONTH[mo - 1];
+    if (d > maxDay) return null;
     return { y, m: mo, d };
 }
 

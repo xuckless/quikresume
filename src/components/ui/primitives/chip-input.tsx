@@ -54,7 +54,7 @@ export function ChipInput({ id, values, onChange, placeholder, max = 10, classNa
                     else if (e.key === "Backspace" && !text && values.length > 0) onChange(values.slice(0, -1));
                 }}
                 onBlur={() => add(text)}
-                className="h-7 min-w-[8rem] flex-1 bg-transparent px-1 text-sm text-fg placeholder:text-fg-subtle focus:outline-none disabled:hidden"
+                className="h-7 min-w-[8rem] flex-1 bg-transparent px-1 text-base text-fg placeholder:text-fg-subtle focus:outline-none disabled:hidden sm:text-sm"
             />
         </div>
     );

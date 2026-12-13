@@ -37,8 +37,12 @@ export async function POST(req: Request) {
         return fail(429, "Links were checked a moment ago.");
     }
 
-    const previous = readLinkChecks(data.linkChecks);
+    // Arm the throttle BEFORE checking: if a site hangs until the platform deadline, the stored
+    // timestamp still suppresses immediate re-runs from every following save.
     const now = new Date();
+    await ref.update({ linkChecksAt: Timestamp.fromDate(now) });
+
+    const previous = readLinkChecks(data.linkChecks);
     const fresh = (c: LinkCheck | undefined, url: string) =>
         c && c.url === url && c.checkedAt && now.getTime() - Date.parse(c.checkedAt) < CACHE_MS ? c : null;
 

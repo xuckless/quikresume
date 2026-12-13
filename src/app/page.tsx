@@ -4,18 +4,19 @@ import { auth } from "@/auth";
 import { MarketingFooter, MarketingHeader } from "@/components/marketing-header";
 import { LandingDemo } from "@/components/landing/landing-demo";
 import { Upload } from "@/components/ui/primitives/icons";
-import { AUTHOR, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import { AUTHOR, EXTENSION_STORE_URL, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 // The look of a primary button; PRIMARY adds the press scale for real controls (not for the label inside the big card link).
 const PRIMARY_LOOK = "inline-flex h-10 items-center justify-center rounded-md bg-accent px-4 text-sm font-medium text-accent-fg hover:bg-accent-hover";
 const PRIMARY = `press ${PRIMARY_LOOK}`;
 const SECONDARY = "press inline-flex h-10 items-center justify-center rounded-md border border-border bg-surface px-4 text-sm font-medium text-fg hover:bg-surface-hover";
 
-const FEATURES = [
+const FEATURES: { title: string; body: string; link?: { href: string; label: string } }[] = [
     { title: "One library, many résumés", body: "Keep every role, licence, project and skill in one place. Switch on what each application should show; nothing is retyped." },
     { title: "Match that reads like a recruiter", body: "Paste a posting. See must-haves, the line on your résumé that proves each one, years against what they ask, and exactly what would raise your score." },
     { title: "Real PDFs, four templates", body: "Typst renders a crisp, ATS-readable PDF in your browser. Ledger, Classic, Modern or Compact, with your accent, fonts and paper size." },
-    { title: "Job Tracker and browser extension", body: "Save jobs from LinkedIn, Indeed, Glassdoor, Greenhouse, Workday and more in one click, see your match on the posting, and fill applications with Auto Fill." },
+    { title: "Job Tracker and browser extension", body: "Save jobs from LinkedIn, Indeed, Glassdoor, Greenhouse, Workday and more in one click, see your match on the posting, and fill applications with Auto Fill.",
+        link: EXTENSION_STORE_URL ? { href: EXTENSION_STORE_URL, label: "Add to Chrome" } : undefined },
     { title: "Built for every field", body: "Nurses, accountants, teachers, electricians and engineers: licences, degrees and trade tickets count the way a hiring manager counts them." },
     { title: "Import in seconds", body: "Drop in an old PDF or Word résumé and it is read straight into your library, duplicates merged." },
 ];
@@ -88,6 +89,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                         <div key={f.title} className="border-t border-border pt-5">
                             <h2 className="text-lg font-semibold tracking-tight">{f.title}</h2>
                             <p className="mt-2 text-sm text-fg-muted md:text-base">{f.body}</p>
+                            {f.link && <a href={f.link.href} target="_blank" rel="noreferrer noopener" className="mt-3 inline-block text-sm font-medium text-accent-text underline-offset-2 hover:underline">{f.link.label} →</a>}
                         </div>
                     ))}
                 </div>
@@ -98,7 +100,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                     <h2 className="text-2xl font-semibold tracking-tight">Ready when you are.</h2>
                     <p className="mt-1 text-fg-muted">Sign in with Google. Nothing to install.</p>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                     {!session && <Link href="/start" className={SECONDARY}>Try without an account</Link>}
                     <a href={cta} className={PRIMARY}>{session ? "Open dashboard" : "Create your library"}</a>
                 </div>

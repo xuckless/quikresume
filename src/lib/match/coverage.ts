@@ -14,6 +14,7 @@ import type { TagCarrier } from "@/lib/tags/aggregate";
 import { builtinSatisfiers } from "@/lib/tags/normalize";
 import type { Tag } from "@/lib/tags/types";
 import type { Requirement } from "@/lib/match/types";
+import { JUDGE_BAND } from "@/lib/match/semantic";
 
 export interface CoverageItem {
     carrier: TagCarrier;
@@ -58,11 +59,13 @@ export function satisfierIndex(requirements: Requirement[], inventory: Iterable<
 
 /**
  * A semantic hit strong enough for selection decisions (Tailor, set cover): calibrated p ≥ SEMANTIC_COVERS and
- * not rejected by the AI judge. The scorer itself uses every hit with its own weight (lib/match/score.ts).
+ * not rejected by the AI judge. Mirrors the scorer's rejection rule exactly (lib/match/score.ts): a
+ * `confirmed: false` only counts as a rejection inside the judge band — a strong hit at/above it was
+ * never shown to the judge (or predates verdicts) and reads as unjudged in both places.
  */
 export const SEMANTIC_COVERS = 0.6;
-const semanticCovers = (r: Requirement, itemId: string) =>
-    (r.semantic ?? []).some(h => h.itemId === itemId && h.p >= SEMANTIC_COVERS && h.confirmed !== false);
+export const semanticCovers = (r: Requirement, itemId: string) =>
+    (r.semantic ?? []).some(h => h.itemId === itemId && h.p >= SEMANTIC_COVERS && !(h.confirmed === false && h.p < JUDGE_BAND[1]));
 
 /** Requirement keys one item covers (by tags, satisfiers, cited evidence or a strong semantic hit). */
 export function coveredByItem(item: CoverageItem, requirements: Requirement[], index: Map<string, Set<string>>): Set<string> {

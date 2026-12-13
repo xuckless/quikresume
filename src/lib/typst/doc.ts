@@ -237,8 +237,9 @@ export function toTypstDoc(data: ResumeData): TypstResumeDoc {
         skills: pick("skills").flatMap(k => {
             const all = skillEntries(k.items);
             const shown = visible(all, k.hidden);
-            // A category whose skills are all switched off disappears.
-            return all.length > 0 && shown.length === 0 ? [] : [{ label: isPlaceholderSkillCategory(k.category, layout.headings?.skills) ? "" : s(k.category), value: shown.map(e => e.label).join(", "), ...lay(k.id) }];
+            // A category with nothing shown disappears (all switched off, or no skills at all —
+            // an empty category used to print a bare label row + heading).
+            return shown.length === 0 ? [] : [{ label: isPlaceholderSkillCategory(k.category, layout.headings?.skills) ? "" : s(k.category), value: shown.map(e => e.label).join(", "), ...lay(k.id) }];
         }),
         projects: pick("projects").map(pr => ({
             title: s(pr.title),
@@ -304,9 +305,10 @@ function groupCustom(rows: { heading: string; entry: WithLayout<TypstVolunteerin
     return groups;
 }
 
-/** "First_Last_Resume.pdf" with unsafe characters stripped; "Resume.pdf" if no name. */
+/** "First_Last_Resume.pdf" with unsafe characters stripped; "Resume.pdf" if no name.
+ *  Letters from any script survive (José → José, not Jos). */
 export function pdfFileName(p: PersonalInfo): string {
-    const clean = (v: string) => v.trim().replace(/[^A-Za-z0-9-]+/g, "");
+    const clean = (v: string) => v.trim().replace(/[^\p{L}\p{N}-]+/gu, "");
     const parts = [clean(p.firstName), clean(p.lastName)].filter(Boolean);
     return `${[...parts, "Resume"].join("_")}.pdf`;
 }

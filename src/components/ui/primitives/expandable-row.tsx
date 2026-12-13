@@ -50,7 +50,7 @@ export function ExpandableRow({ open, onToggle, summary, controls, children, cla
                 </button>
                 {controls && <div className="flex shrink-0 items-center gap-2 pr-4 pl-1">{controls}</div>}
             </div>
-            <Reveal open={open} id={bodyId} className="pb-4 pl-11 pr-4">{children}</Reveal>
+            <Reveal open={open} id={bodyId} className="pb-4 pl-4 pr-4 sm:pl-11">{children}</Reveal>
         </Tag>
     );
 }

@@ -7,7 +7,7 @@ import { api, apiBytes, ApiError, appUrl, clearToken, getToken, setToken } from 
 import type { AutofillData } from "../lib/fields";
 import { createLinkedInImport, type LinkedInImport } from "../lib/linkedin-session";
 import { AUTOFILL_TIMEOUT_MS, emptyState, type Handler, isLegacyKey, settleInterrupted, stateKey } from "../lib/tab-state";
-import type { AccountStatus, BgRequest, JobSummary, Posting, TabState, TailorResult, VariantInfo } from "../lib/types";
+import type { AccountStatus, AutofillCounts, BgRequest, JobSummary, Posting, TabState, TailorResult, VariantInfo } from "../lib/types";
 
 /** Handlers of THIS worker that are mid-request. A stored "in flight" phase without one was left by a worker that died. */
 const inflight = new Set<string>();
@@ -26,7 +26,17 @@ async function exclusive(handler: Handler, tabId: number, work: () => Promise<vo
 
 async function getState(tabId: number): Promise<TabState> {
     const stored = (await chrome.storage.session.get(stateKey(tabId)))[stateKey(tabId)] as TabState | undefined;
-    return stored ? settleInterrupted(stored, Date.now(), h => inflight.has(`${h}:${tabId}`)) : emptyState();
+    if (!stored) return emptyState();
+    const settled = settleInterrupted(stored, Date.now(), h => inflight.has(`${h}:${tabId}`));
+    if (settled !== stored) {
+        // Persist the settlement: settling only in memory leaves storage, badge and FAB stuck on the
+        // dead phase ("…"/"Saving…") until some unrelated write happens.
+        await chrome.storage.session.set({ [stateKey(tabId)]: settled }).catch(() => undefined);
+        await paintBadge(tabId, settled);
+        chrome.runtime.sendMessage({ type: "state-changed", tabId }).catch(() => undefined);
+        chrome.tabs.sendMessage(tabId, { type: "tab-state", state: settled }).catch(() => undefined);
+    }
+    return settled;
 }
 
 async function setState(tabId: number, patch: Partial<TabState>): Promise<TabState> {
@@ -49,11 +59,16 @@ async function paintBadge(tabId: number, s: TabState) {
 async function updateSummary(tabId: number, request: (jobId: string) => [path: string, init?: Parameters<typeof api>[1]], also: Partial<TabState> = {}) {
     const s = await getState(tabId);
     if (!s.summary) return;
+    const jobId = s.summary.job.id;
+    const stillCurrent = async () => (await getState(tabId)).summary?.job.id === jobId;
     try {
-        const res = await api<{ summary: JobSummary }>(...request(s.summary.job.id));
+        const res = await api<{ summary: JobSummary }>(...request(jobId));
+        // Slow response for a job the tab has moved away from: never overwrite the new job's summary
+        // (a later status/variant patch would then act on the wrong job).
+        if (!(await stillCurrent())) return;
         await setState(tabId, { summary: res.summary, notice: null, ...also });
     } catch (err) {
-        await setState(tabId, { notice: errorText(err) });
+        if (await stillCurrent()) await setState(tabId, { notice: errorText(err) });
     }
 }
 
@@ -80,8 +95,20 @@ function deviceName(): string {
 
 let cachedUser: AccountStatus["user"] = null;
 
+interface AutofillRun {
+    id: string;
+    at: number;
+    data?: Promise<AutofillData>;
+    pdf?: Promise<{ base64: string; fileName: string } | null>;
+    /** Frames that found fields and asked for data; the run completes when each of them reports final. */
+    framesWithForm: Set<number>;
+    framesFinal: Set<number>;
+    /** Latest cumulative counts per frame (interim reports replace, never add). */
+    perFrame: Map<number, AutofillCounts>;
+}
+
 /** Profile + preferences (+ PDF) for one Auto Fill run, shared by every frame of the tab. */
-const runs = new Map<number, { at: number; data?: Promise<AutofillData>; pdf?: Promise<{ base64: string; fileName: string } | null> }>();
+const runs = new Map<number, AutofillRun>();
 
 function toBase64(buf: ArrayBuffer): string {
     const bytes = new Uint8Array(buf);
@@ -175,6 +202,8 @@ async function handle(msg: BgRequest, sender: chrome.runtime.MessageSender): Pro
                     if ((await getState(msg.tabId)).posting?.url !== p.url) return;
                     await setState(msg.tabId, { save: { phase: "idle" }, summary: res.summary });
                 } catch (err) {
+                    // Same guard as the success path: another posting's error must not land here.
+                    if ((await getState(msg.tabId)).posting?.url !== p.url) return;
                     await setState(msg.tabId, { save: { phase: "failed", error: errorText(err) } });
                 }
             });
@@ -208,6 +237,8 @@ async function handle(msg: BgRequest, sender: chrome.runtime.MessageSender): Pro
                     if (current.summary?.job.id !== jobId || current.tailor?.phase !== "running") return;
                     await setState(msg.tabId, { tailor: { phase: "review", result: { ...res, jobId } } });
                 } catch (err) {
+                    const current = await getState(msg.tabId);
+                    if (current.summary?.job.id !== jobId || current.tailor?.phase !== "running") return;
                     await setState(msg.tabId, { tailor: { phase: "failed", error: errorText(err) } });
                 }
             });
@@ -218,14 +249,24 @@ async function handle(msg: BgRequest, sender: chrome.runtime.MessageSender): Pro
                 const s = await getState(msg.tabId);
                 const t = s.tailor;
                 if (!s.summary || (t?.phase !== "review" && t?.phase !== "save-failed")) return;
+                const jobId = s.summary.job.id;
+                // The tab may move to another posting while the save is in flight: both completions
+                // re-check that this job (and this tailor save) is still the tab's current one, or
+                // job A's summary/result lands on job B's panel.
+                const stillSaving = async () => {
+                    const cur = await getState(msg.tabId);
+                    return cur.summary?.job.id === jobId && cur.tailor?.phase === "saving";
+                };
                 await setState(msg.tabId, { tailor: { phase: "saving", result: t.result } });
                 try {
                     const res = await api<{ summary: JobSummary | null }>("/api/ext/tailor/save", {
-                        method: "POST", body: { jobId: s.summary.job.id, name: msg.name, include: msg.selection.include, hidden: msg.selection.hidden },
+                        method: "POST", body: { jobId, name: msg.name, include: msg.selection.include, hidden: msg.selection.hidden },
                     });
+                    if (!(await stillSaving())) return;
                     await setState(msg.tabId, { summary: res.summary ?? s.summary, tailor: null });
                     saved = true;
                 } catch (err) {
+                    if (!(await stillSaving())) return;
                     await setState(msg.tabId, { tailor: { phase: "save-failed", result: t.result, error: errorText(err) } });
                 }
             });
@@ -237,9 +278,10 @@ async function handle(msg: BgRequest, sender: chrome.runtime.MessageSender): Pro
         case "autofill": {
             const tabId = msg.tabId;
             if ((await getState(tabId)).autofill?.phase === "running") return null;
-            const autofillRun = { at: Date.now() };
+            const at = Date.now();
+            const autofillRun: AutofillRun = { id: `${tabId}:${at}`, at, framesWithForm: new Set(), framesFinal: new Set(), perFrame: new Map() };
             runs.set(tabId, autofillRun);
-            await setState(tabId, { autofill: { phase: "running", startedAt: autofillRun.at, filled: 0, drafted: 0, attached: null, unmapped: [] } });
+            await setState(tabId, { autofill: { phase: "running", runId: autofillRun.id, startedAt: at, updatedAt: at, filled: 0, drafted: 0, attached: null, unmapped: [] } });
             try {
                 await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["/content-scripts/fill.js"] });
             } catch {
@@ -254,18 +296,26 @@ async function handle(msg: BgRequest, sender: chrome.runtime.MessageSender): Pro
         case "autofill-data": {
             const tabId = sender.tab?.id;
             if (tabId === undefined) return { ok: false };
-            const run = runs.get(tabId) ?? { at: Date.now() };
-            runs.set(tabId, run);
+            let run = runs.get(tabId);
+            if (!run) {
+                // Worker restarted mid-run: reattach to the run the stored state names.
+                const a = (await getState(tabId)).autofill;
+                run = { id: a?.phase === "running" ? a.runId : `${tabId}:${Date.now()}`, at: Date.now(), framesWithForm: new Set(), framesFinal: new Set(), perFrame: new Map() };
+                runs.set(tabId, run);
+            }
+            run.framesWithForm.add(sender.frameId ?? 0);
             const jobId = await jobIdOf(tabId);
             const q = jobId ? `?jobId=${encodeURIComponent(jobId)}` : "";
             run.data ??= api<AutofillData>(`/api/ext/autofill/profile${q}`).then(r => ({ profile: r.profile, prefs: r.prefs }));
             if (msg.needPdf) run.pdf ??= apiBytes(`/api/ext/resume/pdf${q}`).then(r => ({ base64: toBase64(r.bytes), fileName: r.fileName })).catch(() => null);
             try {
-                return { ok: true, data: await run.data, pdf: msg.needPdf ? await run.pdf : null };
+                return { ok: true, runId: run.id, data: await run.data, pdf: msg.needPdf ? await run.pdf : null };
             } catch (err) {
                 const s = await getState(tabId);
-                const { filled, drafted, attached, unmapped } = s.autofill ?? { filled: 0, drafted: 0, attached: null, unmapped: [] };
-                await setState(tabId, { autofill: { phase: "failed", error: errorText(err), filled, drafted, attached, unmapped } });
+                if (s.autofill?.phase === "running" && s.autofill.runId === run.id) {
+                    const { filled, drafted, attached, unmapped } = s.autofill;
+                    await setState(tabId, { autofill: { phase: "failed", error: errorText(err), filled, drafted, attached, unmapped } });
+                }
                 return { ok: false, error: errorText(err) };
             }
         }
@@ -281,16 +331,42 @@ async function handle(msg: BgRequest, sender: chrome.runtime.MessageSender): Pro
         case "autofill-report": {
             const tabId = sender.tab?.id;
             if (tabId === undefined) return null;
-            const s = await getState(tabId);
-            const prev = s.autofill ?? { filled: 0, drafted: 0, attached: null, unmapped: [] };
+            const cur = (await getState(tabId)).autofill;
+            if (cur?.phase !== "running") return null; // run already closed (timeout/failure): late reports drop
+            if (msg.runId && cur.runId && msg.runId !== cur.runId) return null; // an earlier run's late report
+            const frameId = sender.frameId ?? 0;
+            const run = runs.get(tabId);
+            let totals: AutofillCounts;
+            let complete = false;
+            if (run && run.id === cur.runId) {
+                run.framesWithForm.add(frameId);
+                run.perFrame.set(frameId, { filled: msg.filled, drafted: msg.drafted, attached: msg.attached, unmapped: msg.unmapped });
+                if (msg.final) run.framesFinal.add(frameId);
+                totals = { filled: 0, drafted: 0, attached: null, unmapped: [] };
+                for (const c of run.perFrame.values()) {
+                    totals.filled += c.filled;
+                    totals.drafted += c.drafted;
+                    totals.attached ??= c.attached;
+                    totals.unmapped.push(...c.unmapped);
+                }
+                totals.unmapped = [...new Set(totals.unmapped)].slice(0, 30);
+                complete = msg.final && run.framesWithForm.size > 0 && [...run.framesWithForm].every(f => run.framesFinal.has(f));
+            } else {
+                // Worker restarted mid-run (per-frame map lost): frame counts are cumulative, so max
+                // against the stored totals instead of adding (interim -> final must not double-count).
+                totals = {
+                    filled: Math.max(cur.filled, msg.filled), drafted: Math.max(cur.drafted, msg.drafted),
+                    attached: msg.attached ?? cur.attached,
+                    unmapped: [...new Set([...cur.unmapped, ...msg.unmapped])].slice(0, 30),
+                };
+                complete = msg.final;
+            }
             await setState(tabId, {
-                autofill: {
-                    phase: "complete",
-                    filled: prev.filled + msg.filled, drafted: prev.drafted + msg.drafted, attached: msg.attached ?? prev.attached,
-                    unmapped: [...new Set([...prev.unmapped, ...msg.unmapped])].slice(0, 30),
-                },
+                autofill: complete
+                    ? { phase: "complete", ...totals }
+                    : { phase: "running", runId: cur.runId, startedAt: cur.startedAt, updatedAt: Date.now(), ...totals },
             });
-            if (msg.unmapped.length) void api("/api/ext/autofill/unmapped", { method: "POST", body: { host: msg.host, labels: msg.unmapped } }).catch(() => undefined);
+            if (msg.final && msg.unmapped.length) void api("/api/ext/autofill/unmapped", { method: "POST", body: { host: msg.host, labels: msg.unmapped } }).catch(() => undefined);
             return null;
         }
         case "connect-page":

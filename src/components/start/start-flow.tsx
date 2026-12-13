@@ -187,7 +187,7 @@ export function StartFlow() {
                             <Button variant="primary" onClick={() => set({ step: "job" })}>Next: paste a job</Button>
                         </div>
                     </div>
-                    <div className="h-[75vh] overflow-hidden rounded-lg border border-border">
+                    <div className="h-[75vh] overflow-y-auto rounded-lg border border-border">
                         <ResumePreview resumeData={draft.resume} hideDownload onThemeChange={changeTheme} />
                     </div>
                 </div>

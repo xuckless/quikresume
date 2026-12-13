@@ -44,16 +44,27 @@ function parseSuggestion(input: ReviewInput, raw: unknown, context: string): Rev
     }
     if (!proposed || proposed === current.replace(/\s+/g, " ").trim() || /[[\]]/.test(proposed)) return null;
     if (proposed.length > current.length * 2 + 80 || proposed.length > MAX_PROPOSED) return null;
-    // A rewrite should not introduce digits the original didn't have (invented metrics).
-    const digits = (s: string) => new Set(s.match(/\d+(?:[.,]\d+)?/g) ?? []);
-    // The headline / summary may use the candidate brief (target role, graduation year).
-    const known = digits(input.target === "profile" ? `${Object.values(input.fields).flat().join(" ")} ${context}` : current);
-    if ([...digits(proposed)].some(d => !known.has(d))) return null;
+    // A rewrite should not introduce digits the original didn't have (invented metrics). Compared as
+    // MULTISETS (2,000 normalises to 2000): reusing one known digit with a new unit/scale
+    // ("by 2 percent" -> "to 2 million") needs more copies than the original holds.
+    const digitCounts = (s: string) => {
+        const counts = new Map<string, number>();
+        for (const d of s.match(/\d+(?:[.,]\d+)?/g) ?? []) {
+            const k = d.replace(/,/g, "");
+            counts.set(k, (counts.get(k) ?? 0) + 1);
+        }
+        return counts;
+    };
+    const known = digitCounts(current);
+    // The headline / summary may also use numbers from the candidate brief (graduation year, years).
+    if (input.target === "profile") for (const [d, n] of digitCounts(context)) known.set(d, (known.get(d) ?? 0) + n);
+    for (const [d, n] of digitCounts(proposed)) if (n > (known.get(d) ?? 0)) return null;
     // Convergence: never reword a line the user accepted from the coach, never re-offer a declined
-    // rewrite, and drop synonym swaps, ownership upgrades and invented outcomes.
+    // rewrite, and drop synonym swaps, ownership upgrades and invented outcomes — profile included:
+    // an invented outcome in the summary is exactly as untrue as in a bullet.
     if (historyConflict(o.field, current, proposed, input.history ?? [])) return null;
     const problem = rewriteProblem(current, proposed);
-    if (problem === "equivalent" || problem === "ownership" || (problem === "new-outcome" && input.target !== "profile")) return null;
+    if (problem === "equivalent" || problem === "ownership" || problem === "new-outcome") return null;
 
     const reason = typeof o.reason === "string" ? cleanModelText(o.reason, 200) : "";
     return { id: stableHash(`${o.field}|${current}|${proposed}`), field: o.field, current, proposed, reason };

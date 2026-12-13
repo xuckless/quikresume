@@ -14,7 +14,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
     const thumbId = useId();
     const t = useMotionPresets();
     return (
-        <div role="radiogroup" className={cn("inline-flex h-8 items-center rounded-md bg-surface-muted p-0.5", className)}>
+        <div role="radiogroup" className={cn("inline-flex h-8 max-w-full items-center overflow-x-auto no-scrollbar rounded-md bg-surface-muted p-0.5", className)}>
             {options.map(o => {
                 const active = value === o.value;
                 return (

@@ -4,6 +4,8 @@
 :root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --dur-press: 120ms; --dur-enter: 220ms; --stagger: 30ms; --dur-pulse: 520ms;
+  --dur-swap: 180ms; --dur-pop-exit: 160ms; --dur-spin: 1s; --notice-pulse-delay: 140ms;
+  --scale-press: 0.97; --scale-pop: 0.95;
   --bg: #fafafa; --surface: #ffffff; --surface-muted: #f4f4f5; --border: #e4e4e7; --fg: #0a0a0a; --fg-muted: #525252;
   --fg-subtle: #6e6e6e; --accent: #003200; --accent-fg: #ffffff; --accent-text: #1a6e38; --accent-subtle: #e8f3ec;
   --warning: #92400e; --warning-bg: #fef3c7; --danger: #b91c1c; --chart-track: #e7ece8;
@@ -32,13 +34,15 @@ footer { padding: 10px 14px; border-top: 1px solid var(--border); color: var(--f
 .muted { color: var(--fg-muted); }
 .subtle { color: var(--fg-subtle); font-size: 12px; }
 .row { display: flex; align-items: center; gap: 8px; }
+.row label { min-width: 0; }
+.row select { min-width: 0; flex: 1 1 auto; text-overflow: ellipsis; }
 .between { justify-content: space-between; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
 button, select, input { font: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); cursor: pointer; }
 .btn { transition: background-color var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out); }
 .btn:hover { background: var(--surface-muted); }
-.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn:active:not(:disabled) { transform: scale(var(--scale-press)); }
 .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
 .btn.primary:hover { filter: brightness(1.1); }
 .btn.ghost { border-color: transparent; background: transparent; }
@@ -46,12 +50,13 @@ button, select, input { font: inherit; }
 .btn:disabled { opacity: .55; cursor: default; }
 .btn:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
 input, select { height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); }
-input.code { font: 600 16px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .15em; text-transform: uppercase; width: 100%; }
+input.code { font: 600 16px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .15em; text-transform: uppercase; width: 100%; flex: 1 1 auto; min-width: 0; }
 input.text { width: 100%; }
 input[type="checkbox"] { height: auto; margin-top: 3px; }
 .score { display: flex; align-items: center; gap: 12px; }
+.score > div { min-width: 0; overflow-wrap: anywhere; }
 .ring { position: relative; width: 64px; height: 64px; flex: none; border-radius: 50%; }
-.ring.pulse { animation: pulse-success var(--dur-pulse) var(--ease-out) var(--dur-enter) 1; }
+.ring.pulse { animation: pulse-success var(--dur-pulse) var(--ease-out) var(--notice-pulse-delay) 1; }
 .ring svg { transform: rotate(-90deg); }
 .ring span { position: absolute; inset: 0; display: grid; place-items: center; font: 600 18px ui-monospace, "SF Mono", Menlo, monospace; }
 .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
@@ -67,17 +72,17 @@ ul.plain > li:nth-child(4) { animation-delay: calc(var(--stagger) * 3); }
 ul.plain > li:nth-child(5) { animation-delay: calc(var(--stagger) * 4); }
 ul.plain > li:nth-child(n + 6) { animation-delay: calc(var(--stagger) * 5); }
 /* A button label that changes (idle <-> busy) fades in instead of snapping. */
-.swap { display: inline-flex; align-items: center; gap: 6px; animation: fade-in 160ms var(--ease-out); }
+.swap { display: inline-flex; align-items: center; gap: 6px; animation: fade-in var(--dur-swap) var(--ease-out); }
 .gain { color: var(--accent-text); }
 a { color: var(--accent-text); }
-.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin var(--dur-spin) linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes fade-in { from { opacity: 0; } }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 /* Import from LinkedIn (LinkedInImportCard.tsx). */
 @keyframes rise-in { from { opacity: 0; transform: translateY(4px); } }
-@keyframes mark-in { from { opacity: 0; transform: scale(0.9); } }
+@keyframes mark-in { from { opacity: 0; transform: scale(var(--scale-pop)); } }
 @keyframes pulse-success {
   from { box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent-text) 45%, transparent); }
   to { box-shadow: 0 0 0 7px color-mix(in oklab, var(--accent-text) 0%, transparent); }
@@ -97,10 +102,10 @@ dl.urls dd.err { color: var(--danger); }
 .notice .link, button.link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .li-done { align-items: center; text-align: center; padding: 20px 12px; }
 .li-done p { margin: 0; }
-.done-mark { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--accent-subtle); animation: mark-in var(--dur-enter) var(--ease-out) both, pulse-success var(--dur-pulse) var(--ease-out) var(--dur-enter) 1; }
+.done-mark { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--accent-subtle); animation: mark-in var(--dur-enter) var(--ease-out) both, pulse-success var(--dur-pulse) var(--ease-out) var(--notice-pulse-delay) 1; }
 .done-mark svg { width: 40px; height: 40px; fill: none; stroke: var(--accent-text); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .btn:active:not(:disabled) { transform: none; }
-  .spinner { animation: spin .8s linear infinite !important; }
+  .spinner { animation: spin var(--dur-spin) linear infinite !important; }
 }

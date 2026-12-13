@@ -21,8 +21,8 @@ export default async function LoginPage() {
         <div className="flex min-h-dvh flex-col bg-bg text-fg">
             <MarketingHeader session={session} backHome />
 
-            <main className="flex flex-1 items-center justify-center p-6">
-                <div className="w-full max-w-sm rounded-lg border border-border bg-surface p-8">
+            <main className="flex flex-1 items-center justify-center p-4 sm:p-6">
+                <div className="w-full max-w-sm rounded-lg border border-border bg-surface p-5 sm:p-8">
                     {session ? (
                         <div className="flex flex-col items-center gap-6 text-center">
                             <h1 className="text-xl font-semibold tracking-tight">You are signed in</h1>
@@ -30,9 +30,9 @@ export default async function LoginPage() {
                                 {session.user?.image && (
                                     <Image src={session.user.image} alt="" width={48} height={48} className="size-12 rounded-full" />
                                 )}
-                                <div>
-                                    <p className="text-sm font-medium">{session.user?.name}</p>
-                                    <p className="text-13 text-fg-muted">{session.user?.email}</p>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-medium break-words">{session.user?.name}</p>
+                                    <p className="text-13 break-all text-fg-muted">{session.user?.email}</p>
                                 </div>
                             </div>
                             <div className="flex w-full flex-col gap-2">

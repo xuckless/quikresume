@@ -164,16 +164,18 @@ export interface LowScoreItem {
     flags: ReviewFlag[];
 }
 
-/** Up-to-date reviews at or below LOW_SCORE, lowest first (the Action items row). */
+/** Up-to-date reviews at or below LOW_SCORE, lowest first (the Action items row). Emptied items are
+ *  excluded: their stale-by-definition reviews (isReviewStale is false without content) are not
+ *  "up to date" advice about anything. */
 export function lowScoreItems(data: ResumeData, reviews: ReviewMap, profileReview: ItemReview | null): LowScoreItem[] {
     const out: LowScoreItem[] = [];
-    if (profileReview && !isProfileReviewStale(data.personalInfo, profileReview) && profileReview.score <= LOW_SCORE) {
+    if (profileReview && profileText(data.personalInfo) !== "" && !isProfileReviewStale(data.personalInfo, profileReview) && profileReview.score <= LOW_SCORE) {
         out.push({ section: "summary", id: "summary", label: "Headline & summary", score: profileReview.score, flags: profileReview.flags });
     }
     for (const key of RESUME_LIST_KEYS) {
         for (const item of data[key] as AnyItem[]) {
             const r = reviews[item.id];
-            if (r && !isReviewStale(key, item, r) && r.score <= LOW_SCORE) out.push({ section: key, id: item.id, label: itemShortTitle(key, item), score: r.score, flags: r.flags });
+            if (r && hasContent(key, item) && !isReviewStale(key, item, r) && r.score <= LOW_SCORE) out.push({ section: key, id: item.id, label: itemShortTitle(key, item), score: r.score, flags: r.flags });
         }
     }
     return out.sort((a, b) => a.score - b.score);

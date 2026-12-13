@@ -21,9 +21,9 @@ const squash = (s: string) => s.trim().replace(/\s+/g, " ");
 export const bulletKey = (bullet: string): string => squash(bullet);
 export const skillKey = (skill: string): string => squash(skill).toLowerCase();
 
-/** "Python, Go ,  Rust," -> ["Python", "Go", "Rust"] */
+/** "Python, Go ,  Rust," -> ["Python", "Go", "Rust"] (semicolons and newlines separate too, as in import's unionSkills) */
 export function splitSkills(items: string | null | undefined): string[] {
-    return (items ?? "").split(",").map(squash).filter(Boolean);
+    return (items ?? "").split(/[,;\n]/).map(squash).filter(Boolean);
 }
 
 /**

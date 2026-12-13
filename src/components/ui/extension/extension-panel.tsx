@@ -14,8 +14,25 @@ import type { ExtensionDevice } from "@/lib/ext/tokens";
 import { useOperation } from "@/lib/ui/use-operation";
 import { Button, Card, CardBody, CardHeader, ConfirmDialog, NoticeBanner } from "@/components/ui/primitives";
 import { Puzzle } from "@/components/ui/primitives/icons";
+import { EXTENSION_STORE_URL } from "@/lib/site";
 
-const STORE_URL = process.env.NEXT_PUBLIC_EXTENSION_URL ?? "";
+const STORE_URL = EXTENSION_STORE_URL;
+
+type CodeResult = Awaited<ReturnType<typeof createExtensionCode>>;
+
+/**
+ * Single-flight code creation: StrictMode double-mounts effects in dev, and without this the panel
+ * minted two single-use codes (one orphaned, both counting against the rate limit). The in-flight
+ * promise is shared across remounts and cleared once it settles, so a deliberate re-issue still
+ * creates a fresh code.
+ */
+let inflightCode: Promise<CodeResult> | null = null;
+function createCodeOnce(): Promise<CodeResult> {
+    if (!inflightCode) {
+        inflightCode = createExtensionCode().finally(() => { inflightCode = null; });
+    }
+    return inflightCode;
+}
 
 function when(iso: string | null): string {
     if (!iso) return "never";
@@ -73,7 +90,7 @@ export function ExtensionPanel({ devices, autoConnect }: { devices: ExtensionDev
     useEffect(() => {
         if (!issuingMode) return;
         let live = true;
-        createExtensionCode().then(res => {
+        createCodeOnce().then(res => {
             if (!live) return;
             if (!res.ok) return dispatch({ type: "failed", error: res.error });
             // Record the code before asking the extension: a fast reply cannot resurrect a used code.
@@ -105,14 +122,14 @@ export function ExtensionPanel({ devices, autoConnect }: { devices: ExtensionDev
                             <p className="text-fg-muted">
                                 {STORE_URL
                                     ? <>Install the extension from the <a className="text-accent-text underline underline-offset-2" href={STORE_URL} target="_blank" rel="noreferrer noopener">Chrome Web Store</a>, then reload this page.</>
-                                    : <>The extension isn&apos;t installed in this browser. Install it, reload this page, or connect with a code from its popup.</>}
+                                    : <>The extension isn&apos;t installed in this browser. Install it, reload this page, or connect with a code in its side panel.</>}
                             </p>
                             <Button onClick={() => dispatch({ type: "issue", mode: "manual" })} loading={busy}>Get a connection code</Button>
                         </div>
                     )}
                     {code && (
                         <div className="rounded-md border border-border bg-surface-muted/50 p-3">
-                            <p className="text-fg-muted">Type this into the extension popup. It works once and expires in 10 minutes.</p>
+                            <p className="text-fg-muted">Type this into the extension side panel. It works once and expires in 10 minutes.</p>
                             <p className="mt-2 select-all font-mono text-2xl tracking-[0.2em] text-fg" aria-label="Connection code">{code.code.slice(0, 4)}-{code.code.slice(4)}</p>
                         </div>
                     )}

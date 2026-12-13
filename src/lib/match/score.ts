@@ -17,7 +17,9 @@
 // Sub-scores (each 0..1, null when the posting gives nothing to measure):
 //   coverage  C = Σ w·m / Σ w,  w = importance (must 1, nice 0.4) × tier (hard 1, soft 0.3)
 //   ats       K = hard requirements' literal presence, by placement (recent role / skills / summary 1, elsewhere 0.6)
-//   years     Y = mean over requirements with yearsMin of min(1, evidenced years / yearsMin)
+//   years     Y = mean over requirements with yearsMin of min(1, evidenced years / yearsMin), where
+//               evidenced years = Σ over merged months of max_i(e_i · 0.5^(age/8y)) / 12: no cutoff,
+//               weak or old evidence counts fractionally instead of vanishing at a threshold
 //   title     T = best calibrated similarity of the job title to a selected role's title, with recency,
 //               × the seniority fit when the posting's level is known (lib/match/seniority.ts; alone without titleSim)
 //   education E = coverage of credential requirements
@@ -33,12 +35,13 @@ import { RESUME_LIST_KEYS } from "@/types/schema";
 import { emptyKindTotals, type KindTotals } from "@/lib/tags/aggregate";
 import { surfaceForms, type AliasMap } from "@/lib/tags/normalize";
 import { toTypstDoc } from "@/lib/typst/doc";
-import { closeWordingHit, literalHit, renderedText } from "@/lib/match/text";
+import { closeWordingHit, literalMatcher, renderedText } from "@/lib/match/text";
 import { coverageItems, requirementCoverage } from "@/lib/match/coverage";
 import { itemAgeMonths, itemSpan } from "@/lib/match/units";
 import { BINARY_SEMANTIC_CAP, JUDGE_BAND, noisyOr, recencyWeight } from "@/lib/match/semantic";
 import { bulletKey, bulletLines } from "@/lib/sub-items";
 import { itemTitle } from "@/lib/sections";
+import { currentMonthKey } from "@/lib/dates";
 import type { EvidenceVia, MatchResult, MatchRow, Requirement, RequirementTier, RowEvidence, SubScores } from "@/lib/match/types";
 
 export const IMPORTANCE_WEIGHT: Record<Requirement["importance"], number> = { must: 1, nice: 0.4 };
@@ -101,16 +104,34 @@ function primeText(doc: ReturnType<typeof toTypstDoc>): string {
     return [doc.summary, ...doc.skills.map(s => `${s.label} ${s.value}`), recent ? [recent.title, recent.company, ...recent.bullets].join("\n") : ""].join("\n");
 }
 
-function mergeSpans(spans: [number, number][]): number {
-    const sorted = [...spans].sort((a, b) => a[0] - b[0]);
-    let months = 0;
-    let cur: [number, number] | null = null;
-    for (const s of sorted) {
-        if (!cur || s[0] > cur[1] + 1) { if (cur) months += cur[1] - cur[0] + 1; cur = [s[0], s[1]]; }
-        else cur[1] = Math.max(cur[1], s[1]);
+/** Gentler than the evidence half-life (4y): old experience still evidences years, just discounted. */
+const YEARS_HALF_LIFE_YEARS = 8;
+/** Months beyond this weigh < 0.5^8 ≈ 0.4% each; bounding the loop keeps junk dates (year 0001) cheap. */
+const YEARS_RANGE_MONTHS = 1200;
+
+/**
+ * Evidenced years over the union of spans: each month counts max_i(e_i · recency(month)) — the best
+ * evidence covering it, discounted by that month's own age — so overlapping roles never double-count
+ * and there is no cliff where experience just past a cutoff contributes nothing.
+ */
+function weightedYears(spans: { span: [number, number]; e: number }[], now: Date): number {
+    if (spans.length === 0) return 0;
+    const nowKey = currentMonthKey(now);
+    let lo = Infinity, hi = -Infinity;
+    for (const { span } of spans) { lo = Math.min(lo, span[0]); hi = Math.max(hi, span[1]); }
+    lo = Math.max(lo, nowKey - YEARS_RANGE_MONTHS);
+    hi = Math.min(hi, nowKey);
+    let weightedMonths = 0;
+    for (let m = lo; m <= hi; m++) {
+        let best = 0;
+        for (const { span, e } of spans) {
+            if (m < span[0] || m > span[1]) continue;
+            const w = e * recencyWeight(nowKey - m, YEARS_HALF_LIFE_YEARS);
+            if (w > best) best = w;
+        }
+        weightedMonths += best;
     }
-    if (cur) months += cur[1] - cur[0] + 1;
-    return months / 12;
+    return weightedMonths / 12;
 }
 
 export interface ScoreOptions {
@@ -135,6 +156,9 @@ export function scoreJob(requirements: Requirement[], data: ResumeData, aliases:
     const doc = toTypstDoc(data);
     const text = renderedText(doc);
     const prime = primeText(doc);
+    // Bound once: the whole-text lowercase + regex work is paid once, not per requirement.
+    const hitInText = literalMatcher(text);
+    const hitInPrime = literalMatcher(prime);
     const rec = (id: string) => {
         const it = selected.get(id);
         return it && opts.recency !== false && DATED_WORK.has(it.section) ? recencyWeight(itemAgeMonths(data, it.section, id, now)) : 1;
@@ -169,7 +193,7 @@ export function scoreJob(requirements: Requirement[], data: ResumeData, aliases:
             offer(h.itemId, it.label, h.confirmed === true ? "direct" : "semantic", e, h.quote);
         }
         const evidence = [...best.values()].sort((a, b) => b.e - a.e);
-        const literal = literalHit(text, [r.display, ...surfaceForms(r.name, aliases)]);
+        const literal = hitInText([r.display, ...surfaceForms(r.name, aliases)]);
         let m = binary ? (evidence[0]?.e ?? 0) : noisyOr(evidence.slice(0, 3).map(x => x.e));
         if (binary && m >= 0.85) m = 1;
         if (literal && m < 0.5) {
@@ -184,11 +208,14 @@ export function scoreJob(requirements: Requirement[], data: ResumeData, aliases:
         let years: MatchRow["years"] = null;
         // Stored jobs are read leniently (lib/db/jobs.ts): a non-positive yearsMin would make Y negative.
         if (r.yearsMin && r.yearsMin > 0) {
-            const spans = evidence.filter(x => x.e >= 0.6 && x.itemId && DATED_WORK.has(selected.get(x.itemId)?.section ?? "skills"))
-                .map(x => itemSpan(data, selected.get(x.itemId)!.section, x.itemId, now)).filter((s): s is [number, number] => s !== null);
-            years = { have: Math.round(mergeSpans(spans) * 10) / 10, need: r.yearsMin };
+            // Evidence `e` already carries the item-level recency discount (4y half-life, by item end);
+            // divide it back out so the per-month weighting below is the only age discount on years.
+            const spans = evidence.filter(x => x.e > 0 && x.itemId && DATED_WORK.has(selected.get(x.itemId)?.section ?? "skills"))
+                .map(x => ({ span: itemSpan(data, selected.get(x.itemId)!.section, x.itemId, now), e: Math.min(1, x.e / (rec(x.itemId) || 1)) }))
+                .filter((s): s is { span: [number, number]; e: number } => s.span !== null);
+            years = { have: Math.round(weightedYears(spans, now) * 10) / 10, need: r.yearsMin };
         }
-        const placement = literalHit(prime, [r.display, ...surfaceForms(r.name, aliases)]) ? 1 : literal ? 0.6 : 0;
+        const placement = hitInPrime([r.display, ...surfaceForms(r.name, aliases)]) ? 1 : literal ? 0.6 : 0;
         const tagHit = (cov?.items.length ?? 0) > 0;
         const inferred = tagHit && (cov!.via.length > 0 || cov!.items.some(i => r.evidence.includes(i.id)));
         return {

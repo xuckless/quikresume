@@ -24,7 +24,7 @@ import { surfaceForms } from "@/lib/tags/normalize";
 import { itemRecency, itemTitle } from "@/lib/sections";
 import { toBullets } from "@/lib/typst/doc";
 import { bulletEntries, pruneHidden, skillEntries, type SubItem } from "@/lib/sub-items";
-import { coverageItems, coveredByItem, requirementCoverage, satisfierIndex } from "@/lib/match/coverage";
+import { coverageItems, coveredByItem, requirementCoverage, satisfierIndex, semanticCovers } from "@/lib/match/coverage";
 import { recommendSelection } from "@/lib/match/recommend";
 import { requirementTier } from "@/lib/match/score";
 import { literalHit } from "@/lib/match/text";
@@ -354,10 +354,14 @@ export function trimSteps(plan: TailorPlan, sel: TailorSelection, resume: Resume
 
     const on = plan.items.filter(d => sel.include[d.id] && itemById.has(d.id));
     const unlocked = on.filter(d => !d.locked && d.section !== "skills").sort(byValue);
+    // Skills categories trim as whole items after the unlocked bullets/items: excluding them left
+    // `fitToOnePage` with no steps at all when the skills block alone overflowed the page.
+    const skills = on.filter(d => !d.locked && d.section === "skills").sort(byValue);
     const locked = on.filter(d => d.locked).sort(byValue);
     const steps: TrimStep[] = [];
     for (const d of unlocked) for (const e of visibleBullets(d)) steps.push({ kind: "bullet", id: d.id, key: e.key });
     for (const d of unlocked) steps.push({ kind: "item", id: d.id });
+    for (const d of skills) steps.push({ kind: "item", id: d.id });
     for (const d of locked) for (const e of visibleBullets(d)) steps.push({ kind: "bullet", id: d.id, key: e.key });
     return steps;
 }
@@ -405,14 +409,23 @@ export interface OverrideWarnings {
 export function overrideWarnings(plan: TailorPlan, sel: TailorSelection, resume: ResumeData, requirements: Requirement[]): OverrideWarnings {
     const out: OverrideWarnings = { items: {}, keys: {} };
     const applied = applySelection(resume, sel);
-    const coverage = requirementCoverage(requirements, coverageItems(applied, true));
+    const appliedItems = coverageItems(applied, true);
+    const coverage = requirementCoverage(requirements, appliedItems);
+    // requirementCoverage counts tags/citations only; a strong semantic hit on an included item
+    // covers the requirement for the scorer and the lock logic, so it must count here too —
+    // otherwise the warning falsely claims nothing else covers it.
+    const semanticallyCovered = (r: Requirement) => appliedItems.some(it => semanticCovers(r, it.carrier.id));
     const educationOn = plan.items.some(d => d.section === "education" && sel.include[d.id]);
 
     for (const d of plan.items) {
         const on = sel.include[d.id] ?? false;
         if (!on && d.locked) {
             if (d.hardKeys.length > 0) {
-                const uncovered = d.hardKeys.filter(k => (coverage.get(k)?.items.length ?? 0) === 0);
+                const uncovered = d.hardKeys.filter(k => {
+                    if ((coverage.get(k)?.items.length ?? 0) > 0) return false;
+                    const r = requirements.find(x => x.name === k);
+                    return !(r && semanticallyCovered(r));
+                });
                 const names = uncovered.map(k => requirements.find(r => r.name === k)?.display ?? k);
                 out.items[d.id] = uncovered.length > 0
                     ? `Nothing else included covers ${join(names)}. Without it the résumé misses ${uncovered.length > 1 ? "hard requirements" : "a hard requirement"}, and ATS filters often reject that.`

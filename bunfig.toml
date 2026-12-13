@@ -1,0 +1,10 @@
+# Bun is the package manager and runtime for this project (see CLAUDE.md "Commands").
+# `bun --bun` runs the JS bin itself under Bun's runtime, ignoring its node shebang.
+# Next dev/build keep --webpack: Turbopack's native workers deadlock under the Bun
+# runtime (verified 2026-12: build stalls at "Creating an optimized production build"
+# at ~0% CPU indefinitely), while the webpack builder runs correctly under Bun.
+# Tests stay on the node-hosted vitest (invoked through `bun run`): the jsdom test
+# environment fails to load under the Bun runtime ('addEventListener' EventTarget
+# error in custom-sections/linkedin-capture), while all 180 tests pass on node.
+[install]
+exact = false

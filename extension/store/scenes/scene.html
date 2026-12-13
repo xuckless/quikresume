@@ -1,0 +1,183 @@
+<!doctype html>
+<!-- One 1280x800 store screenshot: caption on the brand green, a browser window with a fictional page on the
+     left and the real side panel (panel.html, stubbed) on the right. scene.html?s=<scene from data.js> -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>quikResume scene</title>
+<script src="data.js"></script>
+<style>
+@font-face { font-family: Inter; src: url(/fonts/Inter-Regular.ttf); font-weight: 400; }
+@font-face { font-family: Inter; src: url(/fonts/Inter-Medium.ttf); font-weight: 500; }
+@font-face { font-family: Inter; src: url(/fonts/Inter-SemiBold.ttf); font-weight: 600; }
+@font-face { font-family: Inter; src: url(/fonts/Inter-Bold.ttf); font-weight: 700; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; }
+body { background: #003200; font-family: Inter, sans-serif; color: #0a0a0a; -webkit-font-smoothing: antialiased; }
+body::before { content: ""; position: absolute; inset: 0; background: radial-gradient(900px 500px at 85% -10%, rgba(95,211,138,.22), transparent 70%); }
+.cap { position: absolute; left: 64px; top: 48px; right: 64px; color: #fff; display: flex; justify-content: space-between; align-items: flex-start; gap: 40px; }
+.cap h1 { margin: 0 0 10px; font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.025em; }
+.cap p { margin: 0; max-width: 780px; font-size: 18px; line-height: 1.45; color: #cfe8d6; }
+.mark { display: inline-flex; align-items: flex-end; font-weight: 600; font-size: 22px; letter-spacing: -0.03em; color: #fff; white-space: nowrap; margin-top: 8px; }
+.mark svg { width: 1em; height: 1em; margin-bottom: -0.13em; color: #5fd38a; }
+.mark .r { color: #5fd38a; }
+.win { position: absolute; left: 64px; right: 64px; top: 206px; bottom: 0; background: #fff; border-radius: 10px 10px 0 0; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0,0,0,.25), 0 20px 50px rgba(0,0,0,.35); display: flex; flex-direction: column; }
+.bar { height: 40px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: #ececec; border-bottom: 1px solid #dadada; }
+.dots { display: flex; gap: 7px; } .dots i { width: 11px; height: 11px; border-radius: 50%; background: #d0d0d0; display: block; }
+.addr { flex: 1; max-width: 560px; height: 26px; border-radius: 13px; background: #fff; display: flex; align-items: center; padding: 0 12px; font-size: 12.5px; color: #555; gap: 8px; }
+.addr svg { width: 12px; height: 12px; color: #888; }
+.ext { margin-left: auto; width: 26px; height: 26px; border-radius: 6px; background: #dcdcdc; display: grid; place-items: center; color: #003200; }
+.body { flex: 1; display: flex; min-height: 0; }
+.page { flex: 1; position: relative; overflow: hidden; background: #fff; }
+iframe { width: 380px; border: 0; border-left: 1px solid #e4e4e7; flex: none; height: 100%; }
+/* fictional careers page */
+.site { display: flex; align-items: center; gap: 10px; padding: 14px 32px; border-bottom: 1px solid #eee; font-weight: 600; font-size: 15px; }
+.site .logo { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: #fff; font-size: 14px; }
+.site nav { margin-left: auto; display: flex; gap: 20px; font-weight: 400; color: #555; font-size: 13px; }
+.job { padding: 26px 32px; max-width: 640px; }
+.job h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -0.02em; }
+.job .meta { color: #666; font-size: 14px; margin-bottom: 16px; }
+.job .apply { display: inline-block; background: #1f2937; color: #fff; border-radius: 6px; padding: 9px 18px; font-size: 13px; font-weight: 500; margin-bottom: 20px; }
+.job h3 { font-size: 15px; margin: 18px 0 6px; }
+.job p, .job li { font-size: 13.5px; line-height: 1.6; color: #333; margin: 0; }
+.job ul { margin: 0; padding-left: 18px; }
+/* application form */
+.form { padding: 24px 32px; max-width: 660px; }
+.form h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.02em; }
+.form .meta { color: #666; font-size: 13px; margin-bottom: 18px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: #444; font-weight: 500; }
+.f.wide { grid-column: span 2; }
+.in { border: 1px solid #ccc; border-radius: 6px; padding: 8px 10px; font-size: 13px; color: #111; font-weight: 400; background: #fff; }
+.in.filled { outline: 2px solid #1a6e38; outline-offset: 2px; }
+.in.ai { outline: 2px dashed #1a6e38; outline-offset: 2px; line-height: 1.5; }
+.in.empty { color: #aaa; }
+.file { display: flex; align-items: center; gap: 8px; }
+.file .chip { background: #f3f4f6; border-radius: 4px; padding: 3px 8px; }
+/* profile page placeholder */
+.prof { padding: 24px 32px; }
+.cover { height: 110px; border-radius: 8px; background: linear-gradient(120deg, #d9e4dd, #eef2ef); }
+.avatar { width: 96px; height: 96px; border-radius: 50%; background: #c9d3cc; border: 4px solid #fff; margin: -48px 0 0 20px; display: grid; place-items: center; font-size: 30px; font-weight: 600; color: #3f5245; }
+.prof h1 { font-size: 22px; margin: 10px 0 2px 20px; } .prof .meta { margin-left: 20px; color: #555; font-size: 13.5px; }
+.sec { margin-top: 18px; border: 1px solid #eee; border-radius: 8px; padding: 14px 18px; }
+.sec h3 { margin: 0 0 10px; font-size: 15px; }
+.entry { display: flex; gap: 12px; margin-bottom: 12px; } .entry .sq { width: 40px; height: 40px; border-radius: 6px; background: #e5e7eb; flex: none; }
+.entry b { display: block; font-size: 13.5px; } .entry span { font-size: 12.5px; color: #666; }
+/* the in-page button (copy of lib/fab.ts) */
+.fab { position: absolute; right: 20px; bottom: 24px; display: inline-flex; align-items: center; gap: 8px; height: 44px; min-width: 44px; padding: 0 12px;
+  border-radius: 22px; background: #003200; color: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2), 0 4px 12px rgba(0,50,0,.25), 0 0 0 6px rgba(95,211,138,.25); font: 500 13px/1 Inter, sans-serif; }
+.fab .score { font: 600 13px/1 ui-monospace, "SF Mono", Menlo, monospace; background: rgba(255,255,255,.14); padding: 4px 6px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="cap">
+  <div><h1 id="title"></h1><p id="sub"></p></div>
+  <span class="mark"><svg viewBox="0 0 32 32"><circle cx="12.5" cy="12.5" r="7.25" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M18.5 4.5h3.75V18H26l-7.5 12 1.4-8h-3.3l1.9-4z" fill="currentColor"/></svg>uik<span class="r">R</span>esume</span>
+</div>
+<div class="win">
+  <div class="bar">
+    <div class="dots"><i></i><i></i><i></i></div>
+    <div class="addr"><svg viewBox="0 0 16 16"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 0 0-4 0v2z" fill="currentColor"/></svg><span id="addr"></span></div>
+    <div class="ext"><svg viewBox="0 0 32 32" width="16" height="16"><circle cx="12.5" cy="12.5" r="7.25" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M18.5 4.5h3.75V18H26l-7.5 12 1.4-8h-3.3l1.9-4z" fill="currentColor"/></svg></div>
+  </div>
+  <div class="body"><div class="page" id="page"></div><iframe id="panel" title="side panel"></iframe></div>
+</div>
+
+<template id="posting">
+  <div class="site"><span class="logo" style="background:#2f6f8f">F</span>Fernway Health<nav><span>About</span><span>Teams</span><span>Careers</span></nav></div>
+  <div class="job">
+    <h1>Senior Frontend Engineer</h1>
+    <div class="meta">Toronto, ON · Hybrid · Full-time · Engineering</div>
+    <span class="apply">Apply for this job</span>
+    <h3>About the role</h3>
+    <p>You'll build the patient and clinician web apps used by thousands of clinics, working with design and product to ship fast, accessible interfaces.</p>
+    <h3>What you'll need</h3>
+    <ul>
+      <li>5+ years of React and TypeScript in production</li>
+      <li>Web performance and Core Web Vitals</li>
+      <li>Accessibility (WCAG 2.2)</li>
+      <li>GraphQL APIs</li>
+      <li>Design systems and Storybook</li>
+      <li>Mentoring other engineers</li>
+    </ul>
+    <h3>Nice to have</h3>
+    <ul><li>Next.js</li><li>Healthcare or another regulated industry</li><li>CI/CD with GitHub Actions</li></ul>
+  </div>
+</template>
+
+<template id="posting2">
+  <div class="site"><span class="logo" style="background:#7a4b2a">H</span>Halden &amp; Co.<nav><span>Work</span><span>Studio</span><span>Jobs</span></nav></div>
+  <div class="job">
+    <h1>Product Designer</h1>
+    <div class="meta">Vancouver, BC · Remote · Full-time · Design</div>
+    <span class="apply">Apply now</span>
+    <h3>What you'll do</h3>
+    <p>Own end-to-end design for our banking clients' mobile and web products, from research and flows to polished UI and handoff.</p>
+    <h3>You have</h3>
+    <ul>
+      <li>4+ years designing digital products</li>
+      <li>Strong Figma and prototyping skills</li>
+      <li>Experience running user research</li>
+      <li>A portfolio showing shipped work</li>
+      <li>Working knowledge of design systems</li>
+    </ul>
+    <h3>Bonus points</h3>
+    <ul><li>Fintech experience</li><li>Motion design</li></ul>
+  </div>
+</template>
+
+<template id="form">
+  <div class="site"><span class="logo" style="background:#2f6f8f">F</span>Fernway Health<nav><span>About</span><span>Teams</span><span>Careers</span></nav></div>
+  <div class="form">
+    <h1>Apply: Senior Frontend Engineer</h1>
+    <div class="meta">Toronto, ON · Hybrid</div>
+    <div class="grid">
+      <label class="f">First name<div class="in filled">Jordan</div></label>
+      <label class="f">Last name<div class="in filled">Lee</div></label>
+      <label class="f">Email<div class="in filled">jordan.lee@example.com</div></label>
+      <label class="f">Phone<div class="in filled">(416) 555-0142</div></label>
+      <label class="f">LinkedIn<div class="in filled">linkedin.com/in/jordan-lee</div></label>
+      <label class="f">Location<div class="in filled">Toronto, ON</div></label>
+      <label class="f wide">Résumé<div class="in filled file"><span class="chip">Jordan_Lee_Frontend.pdf</span><span style="color:#666">82 KB</span></div></label>
+      <label class="f wide">Why do you want to work at Fernway Health?<div class="in ai">I've spent five years making React apps faster and more accessible, and I'd like that work to help clinicians spend less time on software and more with patients.</div></label>
+      <label class="f">Portfolio password<div class="in empty">&nbsp;</div></label>
+      <label class="f">Legally authorized to work in Canada?<div class="in filled">Yes</div></label>
+    </div>
+  </div>
+</template>
+
+<template id="profile">
+  <div class="prof">
+    <div class="cover"></div>
+    <div class="avatar">JL</div>
+    <h1>Jordan Lee</h1>
+    <div class="meta">Senior Frontend Engineer · Toronto, Ontario</div>
+    <div class="sec"><h3>Experience</h3>
+      <div class="entry"><div class="sq"></div><div><b>Frontend Developer</b><span>Kestrel Apps · 2021 – Present</span></div></div>
+      <div class="entry"><div class="sq"></div><div><b>Web Developer</b><span>Orchard Digital · 2019 – 2021</span></div></div>
+    </div>
+    <div class="sec"><h3>Education</h3>
+      <div class="entry"><div class="sq"></div><div><b>BSc, Computer Science</b><span>Lakeshore University · 2015 – 2019</span></div></div>
+    </div>
+  </div>
+</template>
+
+<script>
+const name = new URLSearchParams(location.search).get("s") ?? "match";
+const s = SCENES[name];
+document.getElementById("title").textContent = s.title;
+document.getElementById("sub").textContent = s.sub;
+document.getElementById("addr").textContent = s.address;
+const page = document.getElementById("page");
+page.append(document.getElementById(s.page).content.cloneNode(true));
+if (s.fab) {
+  const fab = document.createElement("div");
+  fab.className = "fab";
+  fab.innerHTML = `<svg viewBox="0 0 32 32" width="22" height="22"><circle cx="12.5" cy="12.5" r="7.25" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M18.5 4.5h3.75V18H26l-7.5 12 1.4-8h-3.3l1.9-4z" fill="currentColor"/></svg><span class="${/^\d+$/.test(s.fab) ? "score" : ""}">${s.fab}</span>`;
+  page.append(fab);
+}
+document.getElementById("panel").src = `/panel.html?s=${name}`;
+</script>
+</body>
+</html>
