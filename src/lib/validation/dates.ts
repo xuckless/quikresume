@@ -24,7 +24,7 @@ export interface DateErrors {
 
 type AnyItem = ResumeData[ResumeListKey][number];
 
-const RANGE_SECTIONS: ReadonlySet<ResumeListKey> = new Set(["workExperience", "education", "projects", "volunteering"]);
+const RANGE_SECTIONS: ReadonlySet<ResumeListKey> = new Set(["workExperience", "education", "projects", "volunteering", "custom"]);
 
 export function validateItemDates(key: ResumeListKey, item: AnyItem, now: Date = new Date()): DateErrors {
     const x = item as unknown as Record<string, string>;

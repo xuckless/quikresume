@@ -17,8 +17,10 @@ const SEASONS: Record<string, number> = { spring: 3, summer: 6, fall: 9, autumn:
 const PRESENT_RE = /^(present|current|currently|now|ongoing|to\s*date|till\s*date|today)$/i;
 
 const ymd = (y: number, m: number, d = 1) => {
-    if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return "";
-    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    if (y < 1900 || y > 2100) return "";
+    // Day must exist in its month (no "2021-02-31" rolling into March on save).
+    const s = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    return parseDateParts(s) ? s : "";
 };
 
 export function normalizeImportedDate(raw: unknown): string {
@@ -35,7 +37,11 @@ export function normalizeImportedDate(raw: unknown): string {
     }
     if ((m = /^(\d{4})[/.](\d{1,2})$/.exec(t))) return ymd(Number(m[1]), Number(m[2]));
     if ((m = /^(\d{1,2})[/.-](\d{4})$/.exec(t))) return ymd(Number(m[2]), Number(m[1]));
-    if ((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t))) return ymd(Number(m[3]), Number(m[1]), Number(m[2]));
+    if ((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t))) {
+        const [a, b, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+        // Unambiguous day-first ("31/01/2021") cannot be month-first; ambiguous stays MDY.
+        return a > 12 && b <= 12 ? ymd(y, b, a) : ymd(y, a, b);
+    }
     if ((m = /^([A-Za-z]{3,9})\.?,?\s+(\d{4})$/.exec(t))) {
         const mo = MONTHS[m[1].toLowerCase()] ?? SEASONS[m[1].toLowerCase()];
         if (mo) return ymd(Number(m[2]), mo);
