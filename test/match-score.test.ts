@@ -79,8 +79,17 @@ describe("scoreJob v2", () => {
     });
     it("measures years of evidenced experience against yearsMin", () => {
         const m = scoreJob([req("k", { yearsMin: 5, semantic: [hit({ p: 0.95 })] })], data([job({ startDate: "2023-11-01" })]), {}, { now: NOW });
-        expect(m.rows[0].years).toEqual({ have: 3.1, need: 5 });
-        expect(m.subScores.years).toBeCloseTo(3.1 / 5, 2);
+        // 3.1 raw years, weighted by evidence (0.95) and each month's age (8y half-life): ≈2.6.
+        expect(m.rows[0].years).toEqual({ have: 2.6, need: 5 });
+        expect(m.subScores.years).toBeCloseTo(2.6 / 5, 2);
+    });
+    it("counts old experience fractionally instead of dropping it at a cutoff", () => {
+        const tag = (name: string) => ({ name, display: name, kind: "tool-platform" as const });
+        const old = data([job({ startDate: "2013-01-01", endDate: "2015-12-01", tags: [tag("go")] })]);
+        const m = scoreJob([req("go", { yearsMin: 3 })], old, {}, { now: NOW });
+        // 3 years long ago: worth something, but far less than 3 recent years (no cliff at the old 0.6 line).
+        expect(m.rows[0].years!.have).toBeGreaterThan(0.5);
+        expect(m.rows[0].years!.have).toBeLessThan(1.5);
     });
     it("keeps every sub-score within 0..1 when the candidate exceeds every yearsMin", () => {
         const tag = (name: string) => ({ name, display: name, kind: "tool-platform" as const });
@@ -90,7 +99,8 @@ describe("scoreJob v2", () => {
         ]);
         const reqs = [req("go", { yearsMin: 1 }), req("kubernetes", { yearsMin: 2, importance: "nice" }), req("sql", { yearsMin: 3 })];
         const m = scoreJob(reqs, veteran, {}, { now: NOW, titleSim: { w1: 0.97, w2: 0.9 }, seniority: "senior" });
-        expect(m.rows.find(r => r.requirement.name === "go")!.years!.have).toBeGreaterThan(15);
+        // 22 raw years, age-weighted (8y half-life): the 2004–2009 role counts for little, still > 8.
+        expect(m.rows.find(r => r.requirement.name === "go")!.years!.have).toBeGreaterThan(8);
         for (const v of Object.values(m.subScores)) {
             if (v === null) continue;
             expect(v).toBeGreaterThanOrEqual(0);

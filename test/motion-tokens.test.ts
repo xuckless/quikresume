@@ -49,6 +49,32 @@ describe("motion tokens", () => {
         expect(staggerDelay(100)).toBeCloseTo((STAGGER_CAP * STAGGER) / 1000, 5);
     });
 
+    it("the extension's copies carry the same values (it cannot import the tokens)", () => {
+        const extCss = readFileSync(path.resolve(__dirname, "../extension/entrypoints/sidepanel/style.css"), "utf8");
+        const extToken = (name: string) => extCss.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1].trim();
+        expect(extToken("ease-out")).toBe(bezier(EASE_OUT));
+        expect(extToken("dur-press")).toBe(`${DUR.press}ms`);
+        expect(extToken("dur-enter")).toBe(`${DUR.reveal}ms`);
+        expect(extToken("dur-pulse")).toBe(`${DUR.pulse}ms`);
+        expect(extToken("dur-swap")).toBe(`${DUR.swap}ms`);
+        expect(extToken("dur-pop-exit")).toBe(`${DUR.popExit}ms`);
+        expect(extToken("stagger")).toBe(`${STAGGER}ms`);
+        expect(extToken("scale-press")).toBe(String(SCALE_PRESS));
+        expect(extToken("scale-pop")).toBe(String(SCALE_POP));
+        // No bare literals left to drift: animations name their tokens.
+        expect(extCss).not.toMatch(/fade-in\s+\d/);
+        expect(extCss).not.toContain("spin .8s");
+        expect(extCss).not.toContain("scale(0.9)");
+
+        const fab = readFileSync(path.resolve(__dirname, "../extension/lib/fab.ts"), "utf8");
+        expect(fab).toContain(`--dur-press: ${DUR.press}ms`);
+        expect(fab).toContain(`--dur-hover: ${DUR.hover}ms`);
+        expect(fab).toContain(`--dur-pulse: ${DUR.pulse}ms`);
+        expect(fab).toContain(`--scale-press: ${SCALE_PRESS}`);
+        expect(fab).toContain("var(--dur-press)");
+        expect(fab).toContain("var(--dur-pulse)");
+    });
+
     it("rubber band gives less the further it goes and never past its range", () => {
         expect(rubberBand(0)).toBe(0);
         expect(rubberBand(-10)).toBe(0);
