@@ -11,7 +11,7 @@ import { ACCENTS, FONT_PAIRS, PAPERS, type AccentId, type FontPairId, type Paper
 import { TEMPLATES, type TemplateId } from "@/lib/typst/templates";
 import { toTypstDoc, type TypstResumeDoc } from "@/lib/typst/doc";
 import { compileSvg, ensureTypst } from "@/lib/typst/client";
-import { svgLayout } from "@/lib/typst/pages";
+import { parseSvgPages } from "@/lib/typst/pages";
 import { cn } from "@/lib/cn";
 import { Button, FOCUS_RING } from "@/components/ui/primitives/button";
 import { Field, Select } from "@/components/ui/primitives/field";
@@ -135,8 +135,10 @@ function Thumbnails({ resumeData, theme, onPick }: { resumeData: ResumeData; the
             {TEMPLATE_IDS.map(id => {
                 const on = theme.templateId === id;
                 const svg = svgs[id];
-                const page = svg ? svgLayout(svg, 1)?.pages[0] : undefined;
-                const total = svg ? svgLayout(svg, 1)?.height : undefined;
+                // One parse per thumbnail (was two svgLayout DOMParser passes per render), first page sliced.
+                const parsed = svg ? parseSvgPages(svg, 1) : null;
+                const page = parsed?.layout.pages[0];
+                const sheet = parsed?.sheets[0];
                 return (
                     <button
                         key={id}
@@ -150,11 +152,18 @@ function Thumbnails({ resumeData, theme, onPick }: { resumeData: ResumeData; the
                             className={cn("relative overflow-hidden rounded-sm border bg-paper shadow-sm", on ? "border-accent ring-2 ring-accent/30" : "border-border")}
                             style={{ aspectRatio: page ? `${page.width} / ${page.height}` : "210 / 297" }}
                         >
-                            {svg && page && total ? (
+                            {sheet && page ? (
                                 <div
                                     aria-hidden
                                     className="absolute inset-x-0 top-0 [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
-                                    style={{ transform: `translateY(-${(page.y / total) * 100}%)` }}
+                                    dangerouslySetInnerHTML={{ __html: sheet }}
+                                />
+                            ) : svg && page && parsed ? (
+                                // Groups unreadable: window the full SVG (translateY % is of the element itself).
+                                <div
+                                    aria-hidden
+                                    className="absolute inset-x-0 top-0 [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
+                                    style={{ transform: `translateY(-${(page.y / parsed.layout.height) * 100}%)` }}
                                     dangerouslySetInnerHTML={{ __html: svg }}
                                 />
                             ) : (

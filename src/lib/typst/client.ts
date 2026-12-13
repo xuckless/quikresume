@@ -185,21 +185,56 @@ export interface SvgResult {
     pageCount: number;
 }
 
+// The same document is often compiled twice from independent surfaces (the job page's page-count
+// hook and the side preview; gallery thumbs on reopen). Results are keyed by the exact compile
+// inputs, so a hit is the identical output — and the queue check inside `enqueue` dedupes callers
+// that queued the same compile back to back. Small LRU caps bound the memory (SVGs are ~100s of KB).
+const SVG_CACHE_MAX = 8;
+const PDF_CACHE_MAX = 2;
+const svgCache = new Map<string, SvgResult>();
+const pdfCache = new Map<string, Uint8Array>();
+
+function cacheGet<V>(cache: Map<string, V>, key: string): V | undefined {
+    const hit = cache.get(key);
+    if (hit !== undefined) { cache.delete(key); cache.set(key, hit); }
+    return hit;
+}
+function cacheSet<V>(cache: Map<string, V>, key: string, value: V, max: number): void {
+    cache.delete(key);
+    cache.set(key, value);
+    while (cache.size > max) cache.delete(cache.keys().next().value as string);
+}
+
 /** `template` overrides the document's own (`doc.layout.theme.template`), e.g. for gallery thumbnails. */
 export function compileSvg(doc: TypstResumeDoc, template: TemplateId = doc.layout.theme?.template ?? DEFAULT_TEMPLATE): Promise<SvgResult> {
+    const inputs = compileInputs(doc, template);
+    const key = `${template}\n${inputs.resume}`;
+    const hit = cacheGet(svgCache, key);
+    if (hit) return Promise.resolve(hit);
     return enqueue(async () => {
+        const queued = cacheGet(svgCache, key);
+        if (queued) return queued;
         const $typst = await ensureTypst();
-        const svg = await $typst.svg({ mainFilePath: MAIN_FILE, inputs: compileInputs(doc, template) });
+        const svg = await $typst.svg({ mainFilePath: MAIN_FILE, inputs });
         if (!svg) throw new Error("Typst returned an empty document");
-        return { svg, pageCount: countSvgPages(svg) };
+        const result = { svg, pageCount: countSvgPages(svg) };
+        cacheSet(svgCache, key, result, SVG_CACHE_MAX);
+        return result;
     });
 }
 
 export function compilePdf(doc: TypstResumeDoc, template: TemplateId = doc.layout.theme?.template ?? DEFAULT_TEMPLATE): Promise<Uint8Array> {
+    const inputs = compileInputs(doc, template);
+    const key = `${template}\n${inputs.resume}`;
+    const hit = cacheGet(pdfCache, key);
+    if (hit) return Promise.resolve(hit);
     return enqueue(async () => {
+        const queued = cacheGet(pdfCache, key);
+        if (queued) return queued;
         const $typst = await ensureTypst();
-        const pdf = await $typst.pdf({ mainFilePath: MAIN_FILE, inputs: compileInputs(doc, template) });
+        const pdf = await $typst.pdf({ mainFilePath: MAIN_FILE, inputs });
         if (!pdf) throw new Error("Typst returned no PDF data");
+        cacheSet(pdfCache, key, pdf, PDF_CACHE_MAX);
         return pdf;
     });
 }

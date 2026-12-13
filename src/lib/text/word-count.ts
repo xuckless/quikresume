@@ -20,21 +20,22 @@ export function countWords(s: string | null | undefined): number {
 type AnyItem = ResumeData[ResumeListKey][number];
 
 /** Every free-text field of an item, bullets included whether shown or hidden. */
+const WORD_FIELDS: Record<ResumeListKey, string[]> = {
+    workExperience: ["title", "company", "description"],
+    education: ["degree", "institution", "gpa", "minor", "details"],
+    skills: ["category", "items"],
+    projects: ["title", "stack", "description"],
+    certifications: ["name", "issuer"],
+    awards: ["title", "issuer", "description"],
+    volunteering: ["role", "organization", "description"],
+    custom: ["section", "title", "subtitle", "description"],
+    publications: ["title", "venue", "authors"],
+    languages: ["language", "proficiency"],
+};
+
 export function itemWordCount(key: ResumeListKey, item: AnyItem): number {
     const x = item as unknown as Record<string, unknown>;
-    const fields: Record<ResumeListKey, string[]> = {
-        workExperience: ["title", "company", "description"],
-        education: ["degree", "institution", "gpa", "minor", "details"],
-        skills: ["category", "items"],
-        projects: ["title", "stack", "description"],
-        certifications: ["name", "issuer"],
-        awards: ["title", "issuer", "description"],
-        volunteering: ["role", "organization", "description"],
-        custom: ["section", "title", "subtitle", "description"],
-        publications: ["title", "venue", "authors"],
-        languages: ["language", "proficiency"],
-    };
-    return fields[key].reduce((n, f) => n + countWords(typeof x[f] === "string" ? (x[f] as string) : ""), 0);
+    return WORD_FIELDS[key].reduce((n, f) => n + countWords(typeof x[f] === "string" ? (x[f] as string) : ""), 0);
 }
 
 export function summaryWordCount(p: PersonalInfo): number {
