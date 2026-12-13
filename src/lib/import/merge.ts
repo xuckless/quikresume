@@ -9,6 +9,7 @@ import { mergeLinks, type ProfileLink } from "@/lib/contact/links";
 import type { PersonalInfo, ResumeData, ResumeListKey } from "@/types/schema";
 import { RESUME_LIST_KEYS } from "@/types/schema";
 import { toBullets } from "@/lib/typst/doc";
+import { PLACEHOLDER } from "@/lib/sections";
 import { canon, findMatch } from "./match";
 
 export interface ImportSelection {
@@ -61,7 +62,16 @@ export function unionSkills(existing: string, incoming: string): string {
     return out.join(", ");
 }
 
-const fill = (existing: string, incoming: string) => (existing.trim() ? existing : incoming.trim());
+/** Save placeholders ("Untitled Role", "Unknown Company", …) carry no information — matching treats
+ *  them as empty, so merging must too, or the placeholder survives every import forever. */
+const PLACEHOLDER_VALUES = new Set<string>([...Object.values(PLACEHOLDER), "Skills", "Untitled"].map(v => v.toLowerCase()));
+const isPlaceholder = (v: string) => PLACEHOLDER_VALUES.has(v.trim().toLowerCase());
+
+const fill = (existing: string, incoming: string) => {
+    const inc = incoming.trim();
+    if (!existing.trim() || isPlaceholder(existing)) return inc && !isPlaceholder(inc) ? inc : existing;
+    return existing;
+};
 
 /**
  * Merges `incoming` into `existing` (same key). Returns the merged item and
@@ -79,17 +89,18 @@ export function mergeItem<K extends ResumeListKey>(
     const fillFields = (fields: string[]) => {
         for (const f of fields) if (typeof i[f] === "string" && typeof e[f] === "string") next[f] = fill(e[f], i[f]);
     };
+    // Identity fields included: when the existing side holds a save placeholder, fill() replaces it.
     switch (key) {
-        case "workExperience": next.description = unionBullets(e.description, i.description); fillFields(["endDate"]); break;
-        case "volunteering": next.description = unionBullets(e.description, i.description); fillFields(["endDate"]); break;
-        case "projects": next.description = unionBullets(e.description, i.description); fillFields(["stack", "link", "startDate", "endDate"]); break;
-        case "education": fillFields(["gpa", "minor", "details", "startDate", "endDate"]); break;
-        case "skills": next.items = unionSkills(e.items, i.items); break;
-        case "certifications": fillFields(["issuer", "year", "credentialId", "expires"]); break;
-        case "awards": fillFields(["issuer", "date", "description"]); break;
-        case "publications": fillFields(["venue", "date", "link", "authors"]); break;
-        case "languages": fillFields(["proficiency"]); break;
-        case "custom": next.description = unionBullets(e.description, i.description); fillFields(["subtitle", "startDate", "endDate"]); break;
+        case "workExperience": next.description = unionBullets(e.description, i.description); fillFields(["title", "company", "startDate", "endDate"]); break;
+        case "volunteering": next.description = unionBullets(e.description, i.description); fillFields(["role", "organization", "startDate", "endDate"]); break;
+        case "projects": next.description = unionBullets(e.description, i.description); fillFields(["title", "stack", "link", "startDate", "endDate"]); break;
+        case "education": fillFields(["degree", "institution", "gpa", "minor", "details", "startDate", "endDate", "locationCity", "locationProvince", "locationCountry"]); break;
+        case "skills": next.items = unionSkills(e.items, i.items); fillFields(["category"]); break;
+        case "certifications": fillFields(["name", "issuer", "year", "credentialId", "expires"]); break;
+        case "awards": fillFields(["title", "issuer", "date", "description"]); break;
+        case "publications": fillFields(["title", "venue", "date", "link", "authors"]); break;
+        case "languages": fillFields(["language", "proficiency"]); break;
+        case "custom": next.description = unionBullets(e.description, i.description); fillFields(["section", "title", "subtitle", "startDate", "endDate"]); break;
     }
     const changed = Object.keys(next).some(k => next[k] !== e[k]);
     return { item: (changed ? next : e) as unknown as ResumeData[K][number], changed };

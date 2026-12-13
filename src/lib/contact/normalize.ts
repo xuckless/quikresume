@@ -66,14 +66,19 @@ export function normalizePhone(raw: string): FieldResult {
     return { value: v, level: "warning", message: "Check phone number: expected 10 digits, like (123) 456-7890." };
 }
 
-const LINKEDIN_RE = /^(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/([A-Za-z0-9\-_%]{3,100})\/?(?:[?#].*)?$/i;
-const SLUG_RE = /^[A-Za-z0-9\-_%]{3,100}$/;
+// Locale prefixes stack (www.de.linkedin.com); the slug follows canonicalProfileUrl's rule
+// (lib/import/linkedin.ts): letters in any script, digits, "-" and "_", percent-decoded first.
+const LINKEDIN_RE = /^(?:https?:\/\/)?(?:[a-z]{2,3}\.)*linkedin\.com\/in\/([^\s/?#]+)\/?(?:[?#].*)?$/i;
+const SLUG_RE = /^[\p{L}\p{N}_-]{3,100}$/u;
 
 export function normalizeLinkedIn(raw: string): FieldResult & { slug: string | null } {
     const v = raw.trim();
     if (!v) return { ...ok(""), slug: null };
-    const m = LINKEDIN_RE.exec(v);
-    const slug = m ? m[1] : SLUG_RE.test(v) ? v : null;
+    let slug = LINKEDIN_RE.exec(v)?.[1] ?? (SLUG_RE.test(v) ? v : null);
+    if (slug) {
+        try { slug = decodeURIComponent(slug); } catch { slug = null; }
+        if (slug && !SLUG_RE.test(slug)) slug = null;
+    }
     if (!slug) return { value: v, level: "warning", message: "Use your profile URL: linkedin.com/in/your-name.", slug: null };
     return { ...ok(`https://www.linkedin.com/in/${slug}`), slug };
 }
