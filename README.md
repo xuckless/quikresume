@@ -64,16 +64,16 @@ The long tour, the setup tutorial and how your data is handled are in the [guide
 Needs Node 20+, a Firebase project with a Firestore database named `quikresume`, a Google OAuth client and a Z.ai key. Voyage is optional (without it, Job Match uses tags only).
 
 ```sh
-npm install            # also copies the Typst wasm and the pdf.js worker into public/
+bun install            # also copies the Typst wasm and the pdf.js worker into public/
 cp .env.example .env.local   # fill in AUTH_*, FIREBASE_*, GLM_API_KEY
-npm run dev            # http://localhost:3000
-npm test               # vitest, pure modules
-npm run lint
+bun run dev            # http://localhost:3000
+bun run test               # vitest, pure modules
+bun run lint
 ```
 
 ```sh
-cd extension && npm install
-WXT_APP_URL=http://localhost:3000 npm run dev
+cd extension && bun install
+WXT_APP_URL=http://localhost:3000 bun run dev
 ```
 
 - `src/app` routes, server actions and route handlers

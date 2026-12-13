@@ -18,17 +18,17 @@ application forms.
 - `@myriaddreamin/typst.ts` 0.7.0 (Typst 0.13) in the browser; `typst-ts-node-compiler` 0.7.0 on the server (extension PDF / page count).
 - AI: Z.ai via plain `fetch` (`lib/glm/client.ts`): `glm-4.6v` (vision import) and `glm-5.3-flash` (text, JSON mode). Voyage
   (`lib/embed/voyage.ts`) for embeddings + rerank. `pdfjs-dist` (browser PDF rasterising), `mammoth` (DOCX), `zod` (lenient parsing).
-- `@dnd-kit/core` + `@dnd-kit/sortable` (behind `components/ui/primitives/sortable.tsx`), `recharts` (match page).
-- Tests: `vitest` (`npm test`, `test/**/*.test.ts`, pure modules only; `server-only` aliased to a stub). Lint: `eslint-config-next`. No CI.
+- `@dnd-kit/core` + `@dnd-kit/sortable` (behind `components/ui/primitives/sortable.tsx`).
+- Tests: `vitest` (`bun run test`, `test/**/*.test.ts`, pure modules only; `server-only` aliased to a stub). Lint: `eslint-config-next`. No CI.
 
 ## Commands
 
 ```bash
-npm install            # postinstall copies typst wasm -> public/typst/wasm and the pdf.js worker -> public/pdfjs (gitignored)
-npm run dev            # http://localhost:3000
-npm run build / lint / test
-npm run eval:match     # real GLM + Voyage calls, ~2-3 min, never part of npm test (see Job Match)
-npm run typst:sample   # compile public/typst/main.typ with sample.json (needs the typst CLI)
+bun install            # postinstall copies typst wasm -> public/typst/wasm and the pdf.js worker -> public/pdfjs (gitignored)
+bun run dev            # http://localhost:3000
+bun run build / lint / test
+bun run eval:match     # real GLM + Voyage calls, ~2-3 min, never part of bun run test (see Job Match)
+bun run typst:sample   # compile public/typst/main.typ with sample.json (needs the typst CLI)
 
 # iterate on a template exactly as the browser sees it (vendored fonts only)
 typst watch --root public/typst --font-path public/typst/fonts --ignore-system-fonts public/typst/main.typ .typst-out/sample.pdf
@@ -36,8 +36,14 @@ typst compile --root public/typst --font-path public/typst/fonts --ignore-system
   --input resume="$(cat some.json)" --input template=ledger public/typst/main.typ .typst-out/out.pdf
 ```
 
-No `typst` CLI: `pip install typst` in a venv gives `typst.compile(...)` with `sys_inputs`. Extension: `cd extension && npm install`,
-`WXT_APP_URL=http://localhost:3000 npm run dev`, `npm run build` -> `.output/chrome-mv3`, `npm test`.
+**Runtime is Bun** (package manager + `bun --bun` for `next`/`eslint`/`wxt`; lockfiles are `bun.lock`, there is no
+`package-lock.json`). Two verified exceptions, also in `bunfig.toml`: Next dev/build use `--webpack` because Turbopack's
+native workers deadlock under the Bun runtime (build stalls indefinitely at ~0% CPU), and `bun run test` stays on the
+node-hosted vitest because the jsdom test environment fails to load under the Bun runtime. The extension builds and
+lints under Bun as well; its tests likewise run node-hosted.
+
+No `typst` CLI: `pip install typst` in a venv gives `typst.compile(...)` with `sys_inputs`. Extension: `cd extension && bun install`,
+`WXT_APP_URL=http://localhost:3000 bun run dev`, `bun run build` -> `.output/chrome-mv3`, `bun run test`.
 
 **Env** (`.env.local`). Required: `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_TRUST_HOST`, `FIREBASE_PROJECT_ID`,
 `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (escaped `\n` unescaped in code), `GLM_API_KEY`. Optional:
@@ -112,14 +118,14 @@ No `typst` CLI: `pip install typst` in a venv gives `typst.compile(...)` with `s
 - `next/dynamic({ ssr: false })` only inside Client Components; `useSearchParams` needs `<Suspense>` (`DashboardClient`, `SidebarNav` wrap themselves).
 - The preview side pane (≥1280px) is rendered by `DashboardClient` (only it has `resumeData`); below that "Preview" goes to
   `?view=preview`. Width `clamp(360px, stored, 50%)`. Views inside the remaining space use container queries (`@container`, `@4xl:`).
-- Typst: wasm ~27 MB (~7 MB gzipped), loaded only when the preview mounts; missing `public/typst/wasm` -> rerun `npm install`.
+- Typst: wasm ~27 MB (~7 MB gzipped), loaded only when the preview mounts; missing `public/typst/wasm` -> rerun `bun install`.
   Use `json(bytes(str))`; `sys.inputs` values are strings; `main.typ` falls back to `sample.json` only without a `resume` input. No
   CJK / emoji glyphs, and every literal symbol in a template must exist in all vendored fonts (`test/typst-glyphs.test.ts`;
   list markers are drawn, not typed). (CJK: enable `preloadFontAssets({assets: ["cjk"]})` in `client.ts` if needed). Never name a parameter `h`.
 - `schema.ts` imports `defaultLayout` from `lib/layout/presets.ts`, so `presets.ts` imports only types from `@/types/schema`.
 - Nested `SortableList`s are separate `DndContext`s; only handles start a drag. Single-section tabs still need a `SortableList`.
 - `useResumePageCount` returns `{ pages, error }`; show the error, not an endless "…".
-- Testing server-only code outside Next: alias `server-only` to an empty module and use `node --env-file=.env.local`.
+- Testing server-only code outside Next: alias `server-only` to an empty module and use `bun --env-file=.env.local`.
 - ESLint ignores `public/pdfjs/**`, `public/typst/wasm/**`; root tsconfig / eslint ignore `extension/`.
 - `glm-5.x` rejects `thinking: disabled`; the client sends `reasoning_effort` instead.
 
@@ -421,9 +427,9 @@ revalidates so the tracker never shows a cached older number; shown as a `ScoreR
 the status select does not). Logos: `companyDomainOf(job)` (`lib/jobs/company-domain.ts`, rejects job boards / ATS hosts) -> `GET /logo/<domain>`
 (signed-in, Google s2 favicon, 404 -> monogram).
 
-**Eval & calibration**: `npm run eval:match` (`test/eval/match.eval.ts`, cases in `match-cases.json`) scores tags-only then the full
+**Eval & calibration**: `bun run eval:match` (`test/eval/match.eval.ts`, cases in `match-cases.json`) scores tags-only then the full
 `enrichRequirements` pass and reports precision / recall / F1 per stage; `EVAL_CASES`, `EVAL_RUNS`, `EVAL_EFFORT`; reports in
-`test/eval/.results/`. Calibration: `node --env-file=.env.local scripts/calibration/fit.mjs [extra.json]` over `seed.json`; refit
+`test/eval/.results/`. Calibration: `bun --env-file=.env.local scripts/calibration/fit.mjs [extra.json]` over `seed.json`; refit
 whenever the embedding or rerank model changes.
 
 ## Tailor window
@@ -482,7 +488,10 @@ WXT + React + TS, Chrome MV3.
 - **Autofill preferences** (`/dashboard/autofill`, `meta/autofill`, clamped by `readAutofillPrefs`): address, salary, notice / start,
   work authorization / sponsorship / relocation (prefilled from About you), EEO (default decline), how did you hear, saved answers (used
   verbatim), agent instructions, unmapped fields.
-- Distribution: Chrome Web Store (unlisted first); then set `EXTENSION_IDS` and `NEXT_PUBLIC_EXTENSION_URL`.
+- Distribution: Chrome Web Store. `extension/store/LISTING.md` has the listing copy, permission justifications, privacy
+  answers and test instructions; `node store/render.mjs` (after `bun run build`) renders the screenshots / promo tiles into
+  `store/assets` from the real side panel with a stubbed `chrome` and fictional data (`store/scenes/data.js`). Set
+  `EXTENSION_IDS` to the item id **before** submitting (CORS), `NEXT_PUBLIC_EXTENSION_URL` after approval (shows "Add to Chrome").
 
 ## Guest funnel (/start)
 
