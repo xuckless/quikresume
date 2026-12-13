@@ -50,19 +50,19 @@ export function VariantToolbar({ variants, loadedVariantId, data, onNotice }: Va
             )}
             {loaded && !inSync && (
                 <Button size="sm" disabled={busy !== null} loading={busy === "update"} onClick={() => run("update", async () => { await resnapshotVariant(loaded.id); return `"${loaded.name}" updated to the current selection.`; })}>
-                    Update {loaded.name}
+                    Update <span className="max-w-40 truncate">{loaded.name}</span>
                 </Button>
             )}
             {naming ? (
                 <form
-                    className="flex items-center gap-2"
+                    className="flex min-w-0 flex-wrap items-center gap-2"
                     onSubmit={e => {
                         e.preventDefault();
                         if (!name.trim()) return;
                         run("create", async () => { await createVariant({ name }); setNaming(false); setName(""); return `Saved the current selection as "${name.trim()}".`; });
                     }}
                 >
-                    <Input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="Variant name" className="h-8 w-44 text-13" />
+                    <Input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="Variant name" className="h-8 w-full min-w-0 flex-1 text-13 sm:w-44 sm:flex-none" />
                     <Button size="sm" variant="primary" type="submit" disabled={busy !== null || !name.trim()} loading={busy === "create"}>Save</Button>
                     <Button size="sm" variant="ghost" onClick={() => { setNaming(false); setName(""); }}>Cancel</Button>
                 </form>

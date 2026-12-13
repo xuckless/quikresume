@@ -21,12 +21,13 @@ export function CardBody({ className, children }: { className?: string; children
     return <div className={cn("px-4 pb-4", className)}>{children}</div>;
 }
 
-/** Header row for a group of rows: icon + title + count + actions. */
+/** Header row for a group of rows: icon + title + count + actions. Wraps instead of clipping the
+ *  action (e.g. Add) when a long title meets a phone-width section. */
 export function SectionHeader({ icon: Icon, title, count, action, className }: { icon?: React.ComponentType<{ className?: string }>; title: string; count?: number; action?: React.ReactNode; className?: string }) {
     return (
-        <div className={cn("flex h-10 items-center gap-2", className)}>
+        <div className={cn("flex min-h-10 flex-wrap items-center gap-2 py-1", className)}>
             {Icon && <Icon className="size-4 text-fg-subtle" />}
-            <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
+            <h2 className="min-w-0 truncate text-[15px] font-semibold text-fg">{title}</h2>
             {count !== undefined && <span className="rounded-sm bg-surface-muted px-1.5 text-xs font-medium text-fg-muted tabular-nums">{count}</span>}
             {action && <div className="ml-auto flex items-center gap-1">{action}</div>}
         </div>

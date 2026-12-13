@@ -175,6 +175,19 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
+  /* Contain any wide row/chart at its own scroll region instead of scrolling the whole page sideways.
+     `clip` (not hidden) leaves sticky positioning intact. */
+  overflow-x: clip;
+}
+
+/* Touch devices: text controls at 16px+ so iOS Safari does not auto-zoom on focus (layout jump +
+   sideways pan on every field). Desktop density is unchanged (the primitives stay text-sm there). */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 /* Hide scrollbars on horizontally scrolling strips (tabs, chips) without disabling scroll. */
@@ -229,7 +242,7 @@ body {
     linear-gradient(#000 0 0);
   mask-composite: exclude;
   pointer-events: none;
-  animation: ai-glow-spin 8s linear infinite;
+  animation: ai-glow-spin var(--dur-ai-glow) linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -279,6 +292,10 @@ dialog::backdrop {
   --dur-score: 420ms;        /* a score easing to its new value */
   --dur-score-draw: 600ms;   /* a score ring drawing in on mount */
   --dur-theme: 480ms;        /* full-screen theme reveal */
+  --dur-shimmer: 1800ms;     /* skeleton sweep (a loop, not a move) */
+  --dur-ai-glow: 8000ms;     /* rainbow ring rotation (a loop) */
+  --dur-toast-countdown: 12000ms; /* toast lifetime bar (a timer, runs even under reduced motion) */
+  --notice-pulse-delay: 140ms;    /* success pulse lands just after the rise-in */
   --stagger: 30ms;
   --scale-press: 0.97;
   --scale-pop: 0.95;
@@ -415,7 +432,7 @@ dialog::backdrop {
 @utility notice-in-success {
   animation:
     rise-in var(--dur-reveal) var(--ease-out) both,
-    pulse-success var(--dur-pulse) var(--ease-out) 140ms 1;
+    pulse-success var(--dur-pulse) var(--ease-out) var(--notice-pulse-delay) 1;
 }
 
 /* Fade for content that swaps in place (view bodies, skeleton -> page). */
@@ -518,7 +535,7 @@ dialog.motion-drawer[open]::backdrop {
   background-image: linear-gradient(90deg, transparent 0%, color-mix(in oklab, var(--fg) 6%, transparent) 50%, transparent 100%);
   background-size: 200% 100%;
   background-repeat: no-repeat;
-  animation: shimmer 1.8s var(--ease-in-out) infinite;
+  animation: shimmer var(--dur-shimmer) var(--ease-in-out) infinite;
 }
 
 /* Score ring arc: draws in once on mount, then eases (in-out: it is a move) to a new value. */
@@ -545,7 +562,7 @@ dialog.motion-drawer[open]::backdrop {
   to { transform: scaleX(0); }
 }
 @utility toast-countdown {
-  animation: toast-countdown 12s linear forwards;
+  animation: toast-countdown var(--dur-toast-countdown) linear forwards;
 }
 
 /* Reduced motion: no animation at all (the user's choice). Loading spinners keep turning: they say
@@ -569,6 +586,6 @@ dialog.motion-drawer[open]::backdrop {
   }
   /* A timer, not decoration: keep its real length or the toast would vanish at once. */
   .toast-countdown {
-    animation-duration: 12s !important;
+    animation-duration: var(--dur-toast-countdown) !important;
   }
 }

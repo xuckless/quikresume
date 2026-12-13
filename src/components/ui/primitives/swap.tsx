@@ -8,9 +8,10 @@
 import React from "react";
 import { AnimatePresence, m } from "motion/react";
 import { cn } from "@/lib/cn";
-import { useMotionPresets } from "@/lib/ui/motion";
+import { SCALE_POP, useMotionPresets } from "@/lib/ui/motion";
 
-const HIDDEN = { opacity: 0, scale: 0.8, filter: "blur(4px)" };
+// Enter/exit start from the popover scale token (0.95), like every other appearing surface.
+const HIDDEN = { opacity: 0, scale: SCALE_POP, filter: "blur(4px)" };
 
 export function Swap({ swapKey, children, className, appear = false }: { swapKey: string; children: React.ReactNode; className?: string; appear?: boolean }) {
     const t = useMotionPresets();

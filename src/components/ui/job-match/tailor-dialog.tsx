@@ -38,7 +38,14 @@ import { NoticeBanner } from "@/components/ui/primitives/notice-banner";
 import { ScoreRing } from "@/components/ui/primitives/score-ring";
 import { ChevronDown, Download, Eye, Loader2, Lock, Sparkles } from "@/components/ui/primitives/icons";
 import { SubItemList } from "@/components/ui/sub-item-toggles";
-import { ResumePreview } from "@/components/ui/resume-preview";
+import dynamic from "next/dynamic";
+
+// The preview (and its Typst client surface) only mounts behind `showPreview`: keep it out of the
+// job page's first bundle, exactly as the dashboard does.
+const ResumePreview = dynamic(
+    () => import("@/components/ui/resume-preview").then(m => m.ResumePreview),
+    { ssr: false },
+);
 import { useResumePageCount } from "@/components/ui/use-page-count";
 import { useOperation } from "@/lib/ui/use-operation";
 import { SkillQuestions } from "./skill-questions";

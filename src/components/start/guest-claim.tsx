@@ -46,7 +46,7 @@ export function GuestClaim() {
         ].filter(Boolean).join(" ");
     return (
         <div
-            className={cn("group fixed top-16 right-4 z-50 max-w-md overflow-hidden rounded-md shadow-sm", leaving && "rise-out")}
+            className={cn("group fixed top-16 right-4 left-4 z-50 max-w-md overflow-hidden rounded-md shadow-sm sm:left-auto", leaving && "rise-out")}
             inert={leaving || undefined}
             onAnimationEnd={e => {
                 if (leaving && e.target === e.currentTarget && e.animationName === "rise-out") { setResult(null); setLeaving(false); }

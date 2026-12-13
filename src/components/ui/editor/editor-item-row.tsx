@@ -57,6 +57,16 @@ export function EditorItemRow({ id, title, subtitle, meta, isSelected, onToggleS
                 {/* Title on its own line so it never loses space to the subtitle (a long skill list used to cut it to "S.."). */}
                 <div className={cn("truncate text-sm font-medium leading-5", isSelected ? "text-fg" : "text-fg-muted")}>{title || <span className="text-fg-subtle">Untitled</span>}</div>
                 {subtitle && <div className="mt-0.5 truncate text-13 leading-5 text-fg-subtle">{subtitle}</div>}
+                {/* Phone fallback: the badges/meta beside the row are hidden below sm/md, so a collapsed
+                    row must still surface its date error (and word caution) here. */}
+                {(dateError || words >= WORD_CAUTION) && (
+                    <div className="mt-0.5 truncate text-xs leading-5 sm:hidden">
+                        {dateError && <span className="font-medium text-danger">Check dates</span>}
+                        {dateError && words >= WORD_CAUTION && <span className="text-fg-subtle"> · </span>}
+                        {words >= WORD_CAUTION && <span className="text-warning">Too long · {words} words</span>}
+                    </div>
+                )}
+                {meta && <div className="mt-0.5 truncate text-xs tabular-nums text-fg-subtle md:hidden">{meta}</div>}
             </div>
             <div className="hidden shrink-0 items-center gap-1 sm:flex">
                 {review && <ScoreBadge review={review} outdated={reviewStale} />}

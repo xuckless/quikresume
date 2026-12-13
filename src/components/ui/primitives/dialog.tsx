@@ -76,15 +76,17 @@ export function Dialog({ open, onClose, title, children, footer, size = "md", de
         >
             {size === "lg" ? (
                 <div className="flex max-h-[88dvh] flex-col">
-                    <div className="border-b border-border px-6 py-4">
+                    <div className="border-b border-border px-4 py-4 sm:px-6">
                         <h2 id={titleId} className="text-base font-semibold">{title}</h2>
                         {description && <div className="mt-0.5 text-13 text-fg-muted">{description}</div>}
                     </div>
-                    <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4 text-sm">{children}</div>
-                    {footer && <div className="flex flex-col-reverse gap-2 border-t border-border px-6 py-3 sm:flex-row sm:items-center sm:justify-end">{footer}</div>}
+                    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-sm sm:px-6">{children}</div>
+                    {footer && <div className="flex flex-col-reverse gap-2 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:px-6">{footer}</div>}
                 </div>
             ) : (
-                <div className="p-6">
+                // Same height contract as lg: a tall md dialog (analyse-a-job, LinkedIn URL) must scroll
+                // internally in landscape / with the keyboard open, never clip its footer off-screen.
+                <div className="flex max-h-[88dvh] flex-col overflow-y-auto p-4 sm:p-6">
                     <h2 id={titleId} className="text-base font-semibold">{title}</h2>
                     {description && <div className="mt-0.5 text-13 text-fg-muted">{description}</div>}
                     <div className="mt-2 space-y-2 text-sm text-fg-muted">{children}</div>

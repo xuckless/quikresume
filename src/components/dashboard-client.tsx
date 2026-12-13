@@ -109,6 +109,32 @@ interface DashboardClientProps extends LibraryLists {
 }
 
 type Notice = { tone: "ok" | "warn"; text: string };
+
+const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Draft-vs-server equality with early exit, per section/item: the old whole-document
+ * `JSON.stringify(draft) !== JSON.stringify(initial)` allocated two full serialisations on every
+ * keystroke render. Items compare by id first, then content, so the common case (one field typed
+ * in the last section) still walks most items — but each comparison is a small string, not a rebuild
+ * of the entire résumé twice over.
+ */
+function draftDirty(draft: ResumeData, initial: ResumeData, pendingDeletes: readonly PendingDelete[]): boolean {
+    if (pendingDeletes.length > 0) return true;
+    if (!sameJson(draft.personalInfo, initial.personalInfo)) return true;
+    if (!sameJson(draft.links ?? [], initial.links ?? [])) return true;
+    if (!sameJson(draft.layout, initial.layout)) return true;
+    if (draft.profileTagsHash !== initial.profileTagsHash || !sameJson(draft.profileTags, initial.profileTags)) return true;
+    for (const key of RESUME_LIST_KEYS) {
+        const a = draft[key] as { id: string }[];
+        const b = initial[key] as { id: string }[];
+        if (a.length !== b.length) return true;
+        for (let i = 0; i < a.length; i++) {
+            if (a[i].id !== b[i].id || !sameJson(a[i], b[i])) return true;
+        }
+    }
+    return false;
+}
 type PendingDelete = { section: ResumeListKey; id: string };
 
 export default function DashboardClient(props: DashboardClientProps) {
@@ -154,6 +180,19 @@ function DashboardClientInner({
     };
     const paneWidth = dragWidth ?? storedPaneWidth;
     const gridRef = useRef<HTMLDivElement>(null);
+    // The pane sticks under the sticky TopBar, whose height varies (tabs row, wrapped actions on
+    // narrow widths): measure it instead of assuming the bare 3.5rem first row.
+    const headerRef = useRef<HTMLElement>(null);
+    const [headerH, setHeaderH] = useState(56);
+    useEffect(() => {
+        const el = headerRef.current;
+        if (!el) return;
+        const measure = () => setHeaderH(el.offsetHeight);
+        measure();
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
 
     const [libraryTab, setLibraryTab] = useState<SectionTab>("all");
     const [libraryQuery, setLibraryQuery] = useState("");
@@ -190,7 +229,7 @@ function DashboardClientInner({
     const [, startThemeTransition] = useTransition();
     // The preview shows the optimistic layout (template picks land before the server round-trip).
     const previewData = view === "editor" ? editorDraft : { ...initialResumeData, layout: optimisticLayout };
-    const dirty = draft !== null && (pendingDeletes.length > 0 || JSON.stringify(draft) !== JSON.stringify(initialResumeData));
+    const dirty = draft !== null && draftDirty(draft, initialResumeData, pendingDeletes);
 
     // Links ask before unsaved changes are lost; reload / closing the tab gets the browser prompt. In the editor that is
     // any other destination; in the other views the draft survives a view switch, so only leaving the dashboard page asks
@@ -549,6 +588,7 @@ function DashboardClientInner({
     return (
         <>
             <TopBar
+                headerRef={headerRef}
                 title={view === "jobs" && selectedJobId ? "Job Match" : VIEW_TITLE[view]}
                 actions={actions}
                 tabs={tabs}
@@ -593,7 +633,7 @@ function DashboardClientInner({
                     </div>
                 </main>
                 {paneOpen && (
-                    <aside className="hidden xl:block sticky top-14 h-[calc(100dvh-3.5rem)] border-l border-border bg-surface-muted/60" aria-label="Résumé preview">
+                    <aside className="hidden xl:block sticky border-l border-border bg-surface-muted/60" style={{ top: headerH, height: `calc(100dvh - ${headerH}px)` }} aria-label="Résumé preview">
                         <PaneResizeHandle containerRef={gridRef} width={paneWidth} onDrag={onPaneDrag} />
                         {wide && <ResumePreview resumeData={previewData} compact onClose={() => setPreviewPane(false)} onThemeChange={changeTheme} />}
                     </aside>

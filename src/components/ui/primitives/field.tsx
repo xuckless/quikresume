@@ -5,7 +5,8 @@ import { cn } from "@/lib/cn";
 import { FOCUS_RING } from "./button";
 
 const CONTROL = cn(
-    "w-full bg-surface text-fg border border-border rounded-md px-3 text-sm placeholder:text-fg-subtle transition-colors",
+    // text-base below sm: iOS Safari auto-zooms inputs under 16px on focus (jump + sideways pan).
+    "w-full bg-surface text-fg border border-border rounded-md px-3 text-base placeholder:text-fg-subtle transition-colors sm:text-sm",
     "hover:border-border-strong focus:border-fg disabled:opacity-50 disabled:bg-surface-muted",
     "focus:outline-none",
 );

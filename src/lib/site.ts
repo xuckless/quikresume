@@ -8,6 +8,9 @@ export const SITE_NAME = "quikResume";
 /** Privacy / data requests (privacy page). Override per deployment with NEXT_PUBLIC_CONTACT_EMAIL. */
 export const SITE_CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL || "xuckless@gmail.com";
 
+/** Chrome Web Store listing of the extension; empty until it is published (links stay hidden). */
+export const EXTENSION_STORE_URL = process.env.NEXT_PUBLIC_EXTENSION_URL ?? "";
+
 export const SITE_TAGLINE = "A résumé for every application, from one library";
 
 export const SITE_DESCRIPTION =

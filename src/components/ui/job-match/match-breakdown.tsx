@@ -138,9 +138,9 @@ export function EvidenceTable({ rows, provisional = false }: { rows: MatchRow[];
                 <tr>
                     <Th>Requirement</Th>
                     <Th>Strength</Th>
-                    <Th className="min-w-72">Best evidence</Th>
-                    <Th>Years</Th>
-                    <Th title="Printed literally where an ATS reader looks first">ATS</Th>
+                    <Th className="min-w-40 sm:min-w-72">Best evidence</Th>
+                    <Th className="hidden sm:table-cell">Years</Th>
+                    <Th className="hidden sm:table-cell" title="Printed literally where an ATS reader looks first">ATS</Th>
                 </tr>
             </thead>
             <tbody>
@@ -154,7 +154,7 @@ export function EvidenceTable({ rows, provisional = false }: { rows: MatchRow[];
                                 <span className="block text-xs text-fg-subtle">{r.requirement.importance === "must" ? "Must" : "Nice"} · {r.tier}</span>
                             </Td>
                             <Td>{pending ? <span className="text-xs text-fg-subtle">…</span> : <StrengthCell row={r} />}</Td>
-                            <Td className="min-w-72 text-xs leading-relaxed">
+                            <Td className="min-w-40 text-xs leading-relaxed sm:min-w-72">
                                 {pending ? (
                                     <span className="text-fg-muted">Checking with AI…{top ? <span className="block text-fg-subtle">So far: {top.quote ? `“${top.quote}”` : top.label}</span> : null}</span>
                                 ) : top ? (
@@ -169,7 +169,7 @@ export function EvidenceTable({ rows, provisional = false }: { rows: MatchRow[];
                                     <span className="text-fg-subtle">No evidence on this résumé</span>
                                 )}
                             </Td>
-                            <Td className="whitespace-nowrap font-mono text-xs tabular-nums">
+                            <Td className="hidden whitespace-nowrap font-mono text-xs tabular-nums sm:table-cell">
                                 {r.years && !pending ? (
                                     // "10.8 of 8 y", never "10.8/8": the slash form read as a single number.
                                     <span className={r.years.have < r.years.need ? "text-warning" : "text-fg-muted"} title={`${r.years.have} years evidenced; the posting asks for ${r.years.need}`}>
@@ -177,7 +177,7 @@ export function EvidenceTable({ rows, provisional = false }: { rows: MatchRow[];
                                     </span>
                                 ) : <span className="text-fg-subtle">–</span>}
                             </Td>
-                            <Td className="whitespace-nowrap text-xs">
+                            <Td className="hidden whitespace-nowrap text-xs sm:table-cell">
                                 {r.tier === "soft" ? <span className="text-fg-subtle">–</span>
                                     : r.placement === 1 ? <span className="text-fg">Prominent</span>
                                     : r.placement > 0 ? <span className="text-fg-muted">Buried</span>

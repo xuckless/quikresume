@@ -214,7 +214,7 @@ function JobTable({ jobs, onMove, onOpen, onDelete }: { jobs: JobRecord[]; onMov
         <div className="rounded-lg border border-border bg-surface">
             <Table>
                 <thead>
-                    <tr><Th>Job</Th><Th>Status</Th><Th className="text-right">Score</Th><Th>Applied</Th><Th>Updated</Th><Th><span className="sr-only">Actions</span></Th></tr>
+                    <tr><Th>Job</Th><Th>Status</Th><Th className="text-right">Score</Th><Th className="hidden md:table-cell">Applied</Th><Th className="hidden md:table-cell">Updated</Th><Th><span className="sr-only">Actions</span></Th></tr>
                 </thead>
                 <tbody>
                     {jobs.map(j => (
@@ -230,8 +230,8 @@ function JobTable({ jobs, onMove, onOpen, onDelete }: { jobs: JobRecord[]; onMov
                             </Td>
                             <Td className="w-36"><StatusSelect job={j} onMove={onMove} /></Td>
                             <Td><div className="flex justify-end"><Score job={j} size={30} /></div></Td>
-                            <Td className="whitespace-nowrap text-fg-muted">{j.appliedAt ?? "–"}</Td>
-                            <Td className="whitespace-nowrap text-fg-muted">{j.updatedAt ? j.updatedAt.slice(0, 10) : "–"}</Td>
+                            <Td className="hidden whitespace-nowrap text-fg-muted md:table-cell">{j.appliedAt ?? "–"}</Td>
+                            <Td className="hidden whitespace-nowrap text-fg-muted md:table-cell">{j.updatedAt ? j.updatedAt.slice(0, 10) : "–"}</Td>
                             <Td className="w-20 text-right">
                                 <span className="inline-flex items-center">
                                     {j.url && (

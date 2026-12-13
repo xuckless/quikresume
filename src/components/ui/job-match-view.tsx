@@ -213,9 +213,20 @@ type DetailProps = JobMatchViewProps & { job: JobRecord; onDelete: () => void; o
 function JobDetail({ job, preferences, aliases, variants, resumeData, onApplyProposal, onImportExternal, externalResume, onExternalResume, onDelete, onError }: DetailProps) {
     const router = useRouter();
     const [source, setSource] = useState<ResumeSource>(externalResume ? { kind: "upload", fileName: externalResume.fileName } : { kind: "selection" });
-    const [proposals, setProposals] = useState<Proposal[]>(job.proposals);
-    const [muted, setMuted] = useState<MuteRule[]>(preferences.mutedProposals);
-    const [caps, setCaps] = useState(preferences.caps);
+    // Local edits override the props; until the first edit the props themselves are shown, so a server
+    // refresh for this same job (new proposals, preferences changed elsewhere) is never masked by a
+    // copy seeded once at mount. (The seeded-copy version only re-synced via the job-id remount key.)
+    const [proposalsOverride, setProposalsOverride] = useState<Proposal[] | null>(null);
+    const proposals = proposalsOverride ?? job.proposals;
+    const setProposals = (next: Proposal[] | ((prev: Proposal[]) => Proposal[])) =>
+        setProposalsOverride(prev => (typeof next === "function" ? (next as (p: Proposal[]) => Proposal[])(prev ?? job.proposals) : next));
+    const [mutedOverride, setMutedOverride] = useState<MuteRule[] | null>(null);
+    const muted = mutedOverride ?? preferences.mutedProposals;
+    const setMuted = (next: (prev: MuteRule[]) => MuteRule[]) =>
+        setMutedOverride(prev => next(prev ?? preferences.mutedProposals));
+    const [capsOverride, setCapsOverride] = useState<typeof preferences.caps | null>(null);
+    const caps = capsOverride ?? preferences.caps;
+    const setCaps = (next: typeof preferences.caps) => setCapsOverride(next);
     // Independent actions, each single-flight; failures go to the page banner (onError) where they happen.
     // Suggest and apply share one: both rewrite the proposals list. Upload and re-check touch nothing else.
     const upload = useOperation<keyof typeof UPLOAD_LABEL, ExternalResume>();
@@ -454,7 +465,7 @@ function JobDetail({ job, preferences, aliases, variants, resumeData, onApplyPro
                         )}
                         {source.kind === "upload" && (
                             <div className="flex flex-wrap items-center gap-2">
-                                <label className={cn("inline-flex h-8 cursor-pointer items-center rounded-md border border-border bg-surface px-2.5 text-13 font-medium hover:bg-surface-hover", upload.running && "pointer-events-none opacity-50")}>
+                                <label className={cn("press inline-flex h-8 cursor-pointer items-center rounded-md border border-border bg-surface px-2.5 text-13 font-medium hover:bg-surface-hover", upload.running && "pointer-events-none opacity-50")}>
                                     <input type="file" accept={ACCEPT} className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) uploadResume(f); e.target.value = ""; }} />
                                     {upload.running ? UPLOAD_LABEL[upload.running] : (externalResume ? `Replace ${externalResume.fileName}` : "Upload a résumé")}
                                 </label>

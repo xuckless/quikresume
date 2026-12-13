@@ -60,7 +60,7 @@ export function VariantsPage({ variants, loadedVariantId, data }: VariantsPagePr
             <TopBar
                 title="Variants"
                 subtitle="Saved selections of your library, one per kind of application. A variant only remembers which items were included."
-                actions={<Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search…" className="h-8 w-40 text-13 md:w-56" aria-label="Search variants" />}
+                actions={<Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search…" className="h-8 w-32 text-13 sm:w-40 md:w-56" aria-label="Search variants" />}
             />
             <main className="p-4 pb-16 md:p-6">
                 <div className="mx-auto max-w-5xl space-y-4">
@@ -208,7 +208,7 @@ function VariantRow({ variant: v, data, loaded, busy, onLoad, onUpdateSelection,
                         </button>
                     )}
                     {loaded && <Badge tone="strong">{inSync ? "Loaded" : "Loaded · modified"}</Badge>}
-                    {editing === "labels" ? inlineInput("comma-separated labels", "w-64") : (
+                    {editing === "labels" ? inlineInput("comma-separated labels", "w-full max-w-64 min-w-0") : (
                         <>
                             {v.labels.map(l => <Badge key={l}>{l}</Badge>)}
                             <button type="button" onClick={() => { setDraft(v.labels.join(", ")); setEditing("labels"); }} className={cn("press rounded-sm text-xs text-fg-subtle hover:text-fg", FOCUS_RING)}>
