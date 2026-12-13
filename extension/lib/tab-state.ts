@@ -10,7 +10,8 @@
 
 import type { TabState } from "./types";
 
-export const STATE_VERSION = 1;
+/** v2: AutofillReport's running phase carries runId/updatedAt (frame-report identity + silence tracking). */
+export const STATE_VERSION = 2;
 const PREFIX = "tab-state";
 
 export const stateKey = (tabId: number) => `${PREFIX}:v${STATE_VERSION}:${tabId}`;
@@ -43,8 +44,10 @@ export function settleInterrupted(s: TabState, now: number, live: (h: Handler) =
         next = { ...next, tailor: { phase: "save-failed", result: t.result, error: "Saving was interrupted. Try again." } };
     }
     const a = s.autofill;
-    if (a?.phase === "running" && now - a.startedAt > AUTOFILL_TIMEOUT_MS) {
-        const { startedAt: _startedAt, ...counts } = a;
+    // Silence, not age: interim frame reports bump updatedAt, so a slowly filling run with progress
+    // counts as complete below instead of "no form found" while its frames are still working.
+    if (a?.phase === "running" && now - (a.updatedAt ?? a.startedAt) > AUTOFILL_TIMEOUT_MS) {
+        const { startedAt: _startedAt, updatedAt: _updatedAt, runId: _runId, ...counts } = a;
         next = {
             ...next,
             autofill: a.filled || a.drafted

@@ -184,7 +184,7 @@ export function App() {
     return (
         <>
             <header>
-                <span className="brand"><Bolt />quik<span className="r">R</span>esume</span>
+                <span className="brand"><Bolt /><span>quik<span className="r">R</span>esume</span></span>
                 {session.phase === "paired" && (
                     <button className="btn ghost" title={session.user?.email ?? ""} onClick={() => { if (confirm("Disconnect this browser from quikResume?")) void send({ type: "signout" }); }}>Disconnect</button>
                 )}

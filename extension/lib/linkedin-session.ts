@@ -209,6 +209,8 @@ export function createLinkedInImport({ appOrigin, accountId, analyse }: Deps) {
             return end(id, errorText(err, MESSAGES.account), "account");
         }
         if ((await tabProfileUrl(tabId)) !== url) return fail(MESSAGES.mismatch);
+        // Cancelled or replaced during the awaits above: do not touch the page (capture scrolls/clicks).
+        if (state.phase !== "capturing" || state.id !== id || owner?.id !== id) return;
         let reply: CaptureReply;
         try {
             reply = (await captureInTab(tabId, url)) ?? { ok: false, error: "The profile page did not answer. Reload it, then click Import." };

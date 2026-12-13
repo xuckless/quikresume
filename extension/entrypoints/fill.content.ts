@@ -19,9 +19,10 @@ async function run() {
     const open = fields.filter(f => !isFilled(f));
     const keyed = open.map(f => ({ f, key: classify(f) }));
     const needPdf = keyed.some(k => k.key === "resume");
-    const res = await send<{ ok: boolean; error?: string; data?: AutofillData; pdf?: { base64: string; fileName: string } | null }>({ type: "autofill-data", needPdf });
+    const res = await send<{ ok: boolean; error?: string; runId?: string; data?: AutofillData; pdf?: { base64: string; fileName: string } | null }>({ type: "autofill-data", needPdf });
     if (!res?.ok || !res.data) return;
     const data = res.data;
+    const runId = res.runId ?? "";
 
     let filled = 0;
     let attached: string | null = null;
@@ -40,7 +41,14 @@ async function run() {
     }
 
     let drafted = 0;
+    // Cumulative counts for THIS frame; interim reports keep the run open (and bump its silence
+    // clock in the background) while this frame waits on the AI answers below.
+    const report = (final: boolean) => send({
+        type: "autofill-report", runId, final, filled, drafted, attached,
+        unmapped: [...new Set(unmapped)].slice(0, 30), host: location.hostname,
+    });
     if (questions.length) {
+        await report(false);
         const ans = await send<{ ok: boolean; answers?: { id: string; value: string; source: "saved" | "ai" }[] }>({
             type: "autofill-answers",
             questions: questions.slice(0, 25).map(q => ({ id: q.id, label: q.label, ...(q.options.length ? { options: q.options } : {}), ...(q.maxLength ? { maxLength: q.maxLength } : {}) })),
@@ -52,7 +60,7 @@ async function run() {
             else if (q.label) unmapped.push(q.label);
         }
     }
-    await send({ type: "autofill-report", filled, drafted, attached, unmapped: [...new Set(unmapped)].slice(0, 30), host: location.hostname });
+    await report(true);
 }
 
 export default defineContentScript({

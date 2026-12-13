@@ -112,13 +112,22 @@ function visible(el: HTMLElement): boolean {
 export function scanFields(doc: Document): FormField[] {
     const out: FormField[] = [];
     const radios = new Map<string, HTMLInputElement[]>();
+    // Radio grouping is scoped by form owner in HTML: two forms may each have radios named "agree".
+    const formScopes = new Map<Element, number>();
+    const scopeOf = (el: HTMLInputElement): string => {
+        const f = el.form;
+        if (!f) return "-";
+        let i = formScopes.get(f);
+        if (i === undefined) { i = formScopes.size; formScopes.set(f, i); }
+        return String(i);
+    };
     let n = 0;
     for (const el of Array.from(doc.querySelectorAll<Control>("input, select, textarea"))) {
         const type = el instanceof HTMLInputElement ? el.type.toLowerCase() : el instanceof HTMLSelectElement ? "select" : "textarea";
         if (["hidden", "submit", "button", "reset", "image", "search", "password"].includes(type)) continue;
         if (type !== "file" && !visible(el as HTMLElement)) continue;
         if (type === "radio") {
-            const key = (el as HTMLInputElement).name || `__radio${n++}`;
+            const key = `${scopeOf(el as HTMLInputElement)}:${(el as HTMLInputElement).name || `__radio${n++}`}`;
             radios.set(key, [...(radios.get(key) ?? []), el as HTMLInputElement]);
             continue;
         }
@@ -134,13 +143,13 @@ export function scanFields(doc: Document): FormField[] {
             elements: [el],
         });
     }
-    for (const [name, group] of radios) {
+    for (const [key, group] of radios) {
         const first = group[0]!;
         out.push({
             id: `f${n++}`,
             kind: "radio",
             label: legendFor(first) || labelFor(first, doc),
-            hints: name,
+            hints: first.name || key,
             options: group.map(r => labelFor(r, doc)),
             required: group.some(r => r.required),
             maxLength: null,
@@ -209,6 +218,12 @@ export function classify(f: FormField): FieldKey | "question" | null {
     // interested in relocating?", "Have you worked for this employer before?"). Yes/no eligibility and
     // self-identification questions are long by nature and keep their key.
     const isQuestion = label.length > 60 || (label.endsWith("?") && label.split(" ").length > 6);
+    // A combined authorization + sponsorship question ("Are you authorized to work … and will you
+    // require sponsorship?") must never be answered from either preference alone: "Yes" asserts both
+    // halves, "No" (from needsSponsorship=no) denies work authorization. Leave it for the user.
+    const authRe = RULES.find(([k]) => k === "workAuthorized")?.[1];
+    const sponsorRe = RULES.find(([k]) => k === "needsSponsorship")?.[1];
+    if (authRe?.test(hay) && sponsorRe?.test(hay)) return null;
     for (const [key, re] of RULES) {
         if (key === "resume" || key === "coverLetter") continue;
         if (re.test(hay)) {

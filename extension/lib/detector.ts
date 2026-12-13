@@ -20,12 +20,18 @@ export function runDetector(): void {
     // What the button shows, as last pushed by the background; applied when it mounts too.
     let shown = { score: null as number | null, saving: false };
     let timer: number | undefined;
+    // Checks never overlap: a mutation arriving mid-check queues ONE trailing re-check instead of
+    // racing a second send whose completion could resurrect the posting the newer check just dropped.
+    let checking = false;
+    let trailingForce = false;
 
     const currentFab = () => (floating.phase === "mounted" ? floating.fab : null);
 
-    async function check(force = false) {
+    async function checkOnce(force = false) {
         const posting: Posting | null = extractPosting(document, location.href);
-        const key = posting ? `${posting.url}|${posting.title}|${posting.description.length > 0}` : "";
+        // Description LENGTH (not just presence): lazy-loaded panes grow the text after first paint,
+        // and the truncated first read must not suppress the complete one.
+        const key = posting ? `${posting.url}|${posting.title}|${posting.description.length}` : "";
         if (!force && key === lastKey) return;
         lastKey = key;
         await send({ type: "detected", posting });
@@ -48,6 +54,17 @@ export function runDetector(): void {
         currentFab()?.pulse();
     }
 
+    async function check(force = false) {
+        if (checking) { trailingForce = trailingForce || force; return; }
+        checking = true;
+        try {
+            await checkOnce(force);
+            while (trailingForce) { trailingForce = false; await checkOnce(true); }
+        } finally {
+            checking = false;
+        }
+    }
+
     w.__quikresumeDetector = { recheck: () => void check(true) };
 
     const schedule = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void check(), 700); };
@@ -65,5 +82,11 @@ export function runDetector(): void {
             currentFab()?.update(shown);
         }
         if (m?.type === "rescan") void check(true);
+    });
+
+    // Toggling the floating button in the side panel applies to already-mounted tabs immediately:
+    // off unmounts (mountFab also self-removes), on mounts via a forced re-check.
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === "local" && "fabEnabled" in changes) void check(true);
     });
 }

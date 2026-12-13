@@ -44,6 +44,27 @@ describe("scan + classify", () => {
         const [f] = form(`<label for="q">Tell us about a time you worked with a difficult employer and what you learned</label><input id="q">`);
         expect(classify(f!)).toBe("question");
     });
+    it("never answers a combined authorization+sponsorship question from either preference alone", () => {
+        const f = form(`<fieldset><legend>Are you authorized to work in the United States and will you require sponsorship?</legend>
+          <label><input type="radio" name="c" value="y"> Yes</label><label><input type="radio" name="c" value="n"> No</label></fieldset>`);
+        expect(classify(f[0]!)).toBeNull();
+        // …while each half on its own still classifies (and fills from its own preference).
+        const [auth] = form(`<label for="a">Are you legally authorized to work in the United States?</label><input id="a">`);
+        const [sponsor] = form(`<label for="s">Will you require sponsorship now or in the future?</label><input id="s">`);
+        expect(classify(auth!)).toBe("workAuthorized");
+        expect(classify(sponsor!)).toBe("needsSponsorship");
+    });
+    it("scopes radio groups by form owner (same name in two forms stays two fields)", () => {
+        const f = form(`
+            <form id="f1"><fieldset><legend>Form one agree?</legend>
+              <label><input type="radio" name="agree" value="1"> Yes</label><label><input type="radio" name="agree" value="0"> No</label></fieldset></form>
+            <form id="f2"><fieldset><legend>Form two agree?</legend>
+              <label><input type="radio" name="agree" value="1"> Yes</label><label><input type="radio" name="agree" value="0"> No</label></fieldset></form>`);
+        const radios = f.filter(x => x.kind === "radio");
+        expect(radios).toHaveLength(2);
+        expect(radios.map(r => r.label)).toEqual(["Form one agree?", "Form two agree?"]);
+        expect(radios.every(r => r.options.length === 2)).toBe(true);
+    });
 });
 
 describe("fill", () => {

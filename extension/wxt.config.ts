@@ -11,8 +11,12 @@ export default defineConfig({
     modules: ["@wxt-dev/module-react"],
     vite: () => ({ define: { __APP_URL__: JSON.stringify(APP_URL) } }),
     manifest: {
-        name: "quikResume",
-        description: "Save jobs in one click, see your résumé match on any posting, and fill applications.",
+        name: "quikResume: Job Match & Auto Fill",
+        short_name: "quikResume",
+        description: "Save jobs in one click, see how your résumé matches any posting, tailor it, and auto fill applications.",
+        homepage_url: APP_URL,
+        // chrome.sidePanel.open (background.ts) needs Chrome 116.
+        minimum_chrome_version: "116",
         permissions: ["storage", "sidePanel", "activeTab", "scripting"],
         host_permissions: [appMatch, ...JOB_SITES],
         action: { default_title: "quikResume" },
