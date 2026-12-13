@@ -13,7 +13,7 @@
 
 import "server-only";
 import type { Effort } from "./effort";
-import { AiBudgetError, aiContext, assertAiBudget, recordAiUsage } from "@/lib/security/ai-budget";
+import { AiBudgetError, aiContext, recordAiUsage, releaseAiReservation, reserveAiCall } from "@/lib/security/ai-budget";
 
 export type GlmContentPart =
     | { type: "text"; text: string }
@@ -58,7 +58,14 @@ export interface GlmResult {
 }
 
 export class GlmError extends Error {
-    constructor(message: string, readonly status?: number, /** true when `status` came from the GLM API itself */ readonly upstream = false) {
+    constructor(
+        message: string,
+        readonly status?: number,
+        /** true when `status` came from the GLM API itself */
+        readonly upstream = false,
+        /** Tokens the upstream billed for this failed attempt (truncated/empty replies still had usage). */
+        readonly usageTokens = 0,
+    ) {
         super(message);
         this.name = "GlmError";
     }
@@ -98,27 +105,37 @@ export function isGlmConfigured(): boolean {
  */
 export async function chatCompletion(messages: GlmMessage[], opts: GlmOptions = {}): Promise<GlmResult> {
     const ctx = aiContext();
-    if (ctx) {
-        try {
-            await assertAiBudget(ctx.uid, ctx.budget);
-            if (ctx.pool) await assertAiBudget(ctx.pool.uid, ctx.pool.budget);
-        } catch (err) {
-            if (err instanceof AiBudgetError) throw new GlmError(err.message, 429);
-            throw err;
-        }
-    } else if (process.env.NODE_ENV === "production") {
+    if (!ctx && process.env.NODE_ENV === "production") {
         console.warn("[glm] chatCompletion called without an AI user context; usage is not attributed.");
     }
 
+    // Reserved estimate for the in-flight budget check: parallel calls each hold one reservation, so
+    // concurrent chunks cannot all validate against the same pre-call usage and overshoot together.
+    const reserveTokens = Math.max(1000, Math.min(opts.maxTokens ?? 16384, 32000));
     const retries = opts.retries ?? 1;
     for (let attempt = 0; ; attempt++) {
+        if (ctx) {
+            // Re-asserted before EVERY attempt (retries included): earlier attempts in this same
+            // request have already recorded against the budget by the time a retry is considered.
+            try {
+                await reserveAiCall(ctx, reserveTokens);
+            } catch (err) {
+                if (err instanceof AiBudgetError) throw new GlmError(err.message, 429);
+                throw err;
+            }
+        }
         try {
             const result = await chatCompletionOnce(messages, opts);
             if (ctx) await recordAiUsage(ctx, result.usage?.total_tokens ?? estimateTokens(messages, result.text), result.model);
             return result;
         } catch (err) {
-            // A refused or failed call may still have consumed reasoning tokens; count a call either way.
-            if (ctx && err instanceof GlmError && err.status !== 429) void recordAiUsage(ctx, 0, opts.model ?? glmModel());
+            // A refused or failed call may still have consumed reasoning tokens; count it either way.
+            // Truncated/empty replies carry the upstream usage on the error (previously discarded:
+            // billed tokens with a 0-token record, then retried at the same max_tokens).
+            if (ctx) {
+                if (err instanceof GlmError) void recordAiUsage(ctx, err.usageTokens, opts.model ?? glmModel());
+                else releaseAiReservation(ctx);
+            }
             if (attempt >= retries || !retryable(err)) throw err;
             await sleep(1500 * (attempt + 1));
         }
@@ -188,8 +205,11 @@ async function chatCompletionOnce(messages: GlmMessage[], opts: GlmOptions): Pro
         console.info(`[glm] ${model} effort=${opts.effort} ${elapsedMs}ms tokens=${json.usage?.completion_tokens ?? "?"} (reasoning ${json.usage?.completion_tokens_details?.reasoning_tokens ?? "?"}) finish=${finishReason}`);
     }
     // Reasoning tokens share the max_tokens budget: a long think can leave the JSON half written.
-    if (finishReason === "length") throw new GlmError("The AI reply was cut off (token limit).");
+    // Status 400 makes it non-retryable (the same max_tokens would truncate again) and the billed
+    // usage rides along so the caller's budget records what was actually spent.
+    const billed = json.usage?.total_tokens ?? estimateTokens(messages, json.choices?.[0]?.message?.content ?? "");
+    if (finishReason === "length") throw new GlmError("The AI reply was cut off (token limit).", 400, true, billed);
     const text = json.choices?.[0]?.message?.content;
-    if (typeof text !== "string" || text.trim() === "") throw new GlmError("GLM API returned an empty reply.");
+    if (typeof text !== "string" || text.trim() === "") throw new GlmError("GLM API returned an empty reply.", undefined, false, billed);
     return { text, model: json.model ?? model, usage: json.usage, finishReason, elapsedMs };
 }

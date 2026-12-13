@@ -34,7 +34,9 @@ export async function runTailorPlan(uid: string, job: JobRecord, resume: ResumeD
         ? { requirements: job.requirements, warning: undefined }
         : await reconcileRequirements(job.requirements, resume, aliases, { timeoutMs: 45_000, retries: 0, candidate, effort: "low" });
     const requirements = reconciled.requirements;
-    if (!current && !reconciled.warning) await patchJob(uid, job.id, { requirements });
+    // A live background reconcile (max effort) owns the stored verdicts: this inline low-effort pass
+    // is used for the plan only, never written over theirs — whichever finished last used to win.
+    if (!current && !reconciled.warning && job.match.status !== "running") await patchJob(uid, job.id, { requirements });
 
     const plan = buildTailorPlan(requirements, resume, prefs.caps, aliases);
     const warnings: string[] = reconciled.warning ? [`AI match check skipped: ${reconciled.warning}`] : [];

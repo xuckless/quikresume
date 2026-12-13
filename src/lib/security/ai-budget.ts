@@ -83,8 +83,57 @@ export async function assertAiBudget(uid: string, budget: AiBudget = aiBudget())
     }
 }
 
-/** Adds one call and its tokens to the day's counters. Never throws. */
+// ---- in-flight reservations --------------------------------------------------------------------
+// Recording happens only after a call completes, so parallel calls (tag chunks, review chunks, the
+// guest pool across instances) all validate against the same pre-call usage and overshoot together.
+// reserveAiCall therefore bumps the SHARED cache counters optimistically (1 call + an estimate)
+// before the request starts; recordAiUsage settles the reservation against the actual usage and
+// releaseAiReservation drops it when no usage will be recorded (transport failure paths in Voyage).
+const pendingReservations = new Map<string, number[]>();
+const reservationKey = (uid: string) => `${uid}_${dayKey()}`;
+
+function bumpCache(uid: string, calls: number, tokens: number): void {
+    const hit = cache.get(reservationKey(uid));
+    if (hit) hit.usage = { calls: hit.usage.calls + calls, tokens: hit.usage.tokens + tokens };
+}
+
+function pushReservation(uid: string, estTokens: number): void {
+    const key = reservationKey(uid);
+    const q = pendingReservations.get(key) ?? [];
+    q.push(estTokens);
+    pendingReservations.set(key, q);
+    bumpCache(uid, 1, estTokens);
+}
+
+/** Settles the oldest reservation for `uid` (FIFO): un-bumps it; recordAiUsage then adds the actual. */
+function settleReservation(uid: string): void {
+    const key = reservationKey(uid);
+    const est = pendingReservations.get(key)?.shift();
+    if (est === undefined) return;
+    bumpCache(uid, -1, -est);
+}
+
+/**
+ * Asserts the budget (user + pool) and reserves one call against it. Throws AiBudgetError when spent.
+ * Every reservation must be settled by exactly one recordAiUsage (the call's real usage) or one
+ * releaseAiReservation call (the call never recorded).
+ */
+export async function reserveAiCall(ctx: AiContext, estTokens: number): Promise<void> {
+    await assertAiBudget(ctx.uid, ctx.budget);
+    if (ctx.pool) await assertAiBudget(ctx.pool.uid, ctx.pool.budget);
+    pushReservation(ctx.uid, estTokens);
+    if (ctx.pool) pushReservation(ctx.pool.uid, estTokens);
+}
+
+/** Drops a reservation without recording (the call failed before any usage could be attributed). */
+export function releaseAiReservation(ctx: AiContext): void {
+    settleReservation(ctx.uid);
+    if (ctx.pool) settleReservation(ctx.pool.uid);
+}
+
+/** Adds one call and its tokens to the day's counters. Never throws. Settles one reservation first. */
 export async function recordAiUsage(ctx: AiContext, tokens: number, model: string): Promise<void> {
+    settleReservation(ctx.uid);
     if (ctx.pool) await recordAiUsage({ uid: ctx.pool.uid, task: ctx.task }, tokens, model);
     const key = `${ctx.uid}_${dayKey()}`;
     const hit = cache.get(key);

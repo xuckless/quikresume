@@ -16,6 +16,7 @@ import { getPublications } from "@/app/actions/publication-actions";
 import { getLanguages } from "@/app/actions/language-actions";
 import { getUserProfile } from "@/app/actions/user-actions";
 import { getLayout } from "@/app/actions/layout-actions";
+import { asUser } from "@/lib/db/session";
 import { toResumeData } from "@/lib/resume-mapper";
 import type { ResumeData } from "@/types/schema";
 import type { ReviewMap } from "@/lib/review/content";
@@ -28,13 +29,17 @@ export interface LibraryWithReviews {
     profileReview: ItemReview | null;
 }
 
-/** The get* actions authenticate themselves; `uid` is accepted for symmetry with other helpers. */
-export async function loadLibraryWithReviews(_uid: string, fallbackName?: string | null): Promise<LibraryWithReviews> {
+/**
+ * The get* actions resolve identity from the session/`asUser` context. Running them under
+ * `asUser(uid, …)` makes the ARGUMENT authoritative: a token-scoped caller that forgot the wrapper
+ * can no longer silently receive the browser session user's library into a uid-scoped operation.
+ */
+export async function loadLibraryWithReviews(uid: string, fallbackName?: string | null): Promise<LibraryWithReviews> {
     const [profile, experiences, educations, skills, projects, certifications, awards, volunteering, publications, languages, layout, custom] =
-        await Promise.all([
+        await asUser(uid, () => Promise.all([
             getUserProfile(), getExperiences(), getEducations(), getSkills(), getProjects(), getCertifications(),
             getAwards(), getVolunteering(), getPublications(), getLanguages(), getLayout(), getCustomEntries(),
-        ]);
+        ]));
     const rows = [experiences, educations, skills, projects, certifications, awards, volunteering, publications, languages, custom].flat();
     return {
         data: toResumeData({ profile, fallbackName, experiences, educations, skills, projects, certifications, awards, volunteering, publications, languages, custom, layout }),
